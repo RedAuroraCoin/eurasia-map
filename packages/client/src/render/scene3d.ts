@@ -14,7 +14,7 @@ import {
 import { createCastleGeometry, towerFromCastle } from './castle';
 import { createKingGeometry } from './king';
 import { createStormLook, type StormLook } from './storm-look';
-import { loadSideModels } from './model';
+import { DOCK_MODEL_URL, loadRawModel, loadSideModels, normalizeDock } from './model';
 import { createRocketGeometry } from './rocket';
 import { FIRE_PARTS, HALO_OUTER, firePartY } from './fire';
 import { blastFrame } from './blast';
@@ -309,6 +309,23 @@ export class Scene3D implements View {
   }
 
   /**
+   * The harbour model, fetched once and only when a dock is actually on the board.
+   * The castle loader rebuilds units when its file lands; this one does the same.
+   */
+  private loadDockOnce(): void {
+    if (this.dockRequested) return;
+    this.dockRequested = true;
+    void loadRawModel(DOCK_MODEL_URL).then((geometry) => {
+      if (!geometry) return;
+      this.dockGeometry?.dispose();
+      // Footprint, not height: a pier fitted to a building's unit box stands up like
+      // a fence post, and a dock is the one thing here that must lie low.
+      this.dockGeometry = normalizeDock(geometry);
+      if (this.lastUnits.some((unit) => unit.role === 'dock')) this.setUnits(this.lastUnits);
+    });
+  }
+
+  /**
    * The reach of a rocket base, as a warm pool that fades with distance: bright at
    * the base, embers at the edge of its range. Additive, so it reads as light on the
    * ground rather than paint, and one instanced mesh, so a 15x15 field is one draw.
@@ -398,6 +415,9 @@ export class Scene3D implements View {
     null,
   ];
   private lastUnits: readonly UnitInstance[] = [];
+  /** The Quaternius harbour, once it has arrived. Null keeps the procedural deck. */
+  private dockGeometry: THREE.BufferGeometry | null = null;
+  private dockRequested = false;
   /** The rocket base is built in code, one geometry per side, cached. */
   private rocketGeometries: [THREE.BufferGeometry | null, THREE.BufferGeometry | null] = [
     null,
@@ -1062,6 +1082,7 @@ export class Scene3D implements View {
     if (units.some((unit) => unit.role === 'tower' || unit.role === 'rocket')) {
       this.loadCustomModelOnce();
     }
+    if (units.some((unit) => unit.role === 'dock')) this.loadDockOnce();
     for (const mesh of this.unitMeshes) {
       this.scene.remove(mesh);
       (mesh.material as THREE.Material).dispose();
@@ -1087,7 +1108,8 @@ export class Scene3D implements View {
       // base is always procedural, and already carries its side's colours.
       const castle = first.role === 'tower' ? this.towerGeometry(first.side) : null;
       const rocket = first.role === 'rocket' ? this.rocketGeometry(first.side) : null;
-      const model = castle ?? rocket;
+      const dock = first.role === 'dock' ? this.dockGeometry : null;
+      const model = castle ?? rocket ?? dock;
       const tint = model ? buildingTint(first.side, MODEL_TINT_STRENGTH) : null;
       const material = new THREE.MeshLambertMaterial({
         // A tinted model keeps its own palette: only a light lean towards the
@@ -1662,6 +1684,8 @@ export class Scene3D implements View {
       (this.lavaMesh.material as THREE.Material).dispose();
       this.lavaMesh = null;
     }
+    this.dockGeometry?.dispose();
+    this.dockGeometry = null;
     this.composer?.dispose();
     this.composer = null;
     this.bloom = null;

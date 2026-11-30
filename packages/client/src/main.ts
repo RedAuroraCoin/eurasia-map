@@ -85,7 +85,7 @@ let lastWorldDay = Number.NEGATIVE_INFINITY;
 let chess: ChessState | null = null;
 let chessSelected: number | null = null;
 /** Both are a turn instead of a move, so only one can be armed at a time. */
-let chessAction: 'none' | 'tower' | 'rocket' | 'pawn' | 'fire' = 'none';
+let chessAction: 'none' | 'tower' | 'rocket' | 'pawn' | 'fire' | 'dock' = 'none';
 /** What the last refresh told the view to draw, kept for the tests. */
 let hints: MoveHint[] = [];
 /** The blast area under the pointer while a rocket is armed. */
@@ -207,6 +207,18 @@ const handlers: AppHandlers = {
     app.setAction(chessAction);
     app.setMessage(
       chessAction === 'pawn' ? t.chess.recruiting : t.chess.recruit(BALANCE.chess.pawnCost),
+      'info',
+    );
+    refreshRocketGlow();
+    refreshHints();
+  },
+  onDock: () => {
+    if (!chess) return;
+    chessAction = chessAction === 'dock' ? 'none' : 'dock';
+    chessSelected = null;
+    app.setAction(chessAction);
+    app.setMessage(
+      chessAction === 'dock' ? t.chess.dockBuilding : t.chess.buildDock(BALANCE.chess.dockCost),
       'info',
     );
     refreshRocketGlow();
@@ -377,6 +389,8 @@ function describeError(code: string): string {
       return t.messages.taken;
     case 'not_adjacent':
       return t.messages.notAdjacent;
+    case 'not_coastal':
+      return t.chess.noDockSpot;
     case 'king_unplaced':
       return t.messages.needKing;
     case 'king_cell':
@@ -678,6 +692,9 @@ const unitsOf = (game: ChessState): UnitInstance[] => {
   Object.entries(game.rockets).forEach(([cell, side], index) => {
     out.push({ id: 20_000 + index, role: 'rocket', side, cell: Number(cell) });
   });
+  Object.entries(game.docks).forEach(([cell, side], index) => {
+    out.push({ id: 30_000 + index, role: 'dock', side, cell: Number(cell) });
+  });
   return out;
 };
 
@@ -760,6 +777,8 @@ function applyChess(result: ReturnType<typeof chessReduce>, cost = BALANCE.chess
     if (event.t === 'built') app.setMessage(t.chess.built, 'good');
     if (event.t === 'recruited') app.setMessage(t.chess.recruited, 'good');
     if (event.t === 'rocketBuilt') app.setMessage(t.chess.rocketBuilt, 'good');
+    if (event.t === 'dockBuilt') app.setMessage(t.chess.dockBuilt, 'good');
+    if (event.t === 'dockTaken') app.setMessage(t.chess.dockTaken, 'info');
     if (event.t === 'fired') {
       // The explosion plays over the zone that was hit, whatever it killed.
       blast = zoneCells(event.cell);
@@ -1111,6 +1130,14 @@ function chessClick(cell: number): void {
 
   if (chessAction === 'tower') {
     applyChess(chessReduce(chess, { k: 'build', cell }, chessCtx()), BALANCE.chess.towerCost);
+    return;
+  }
+
+  if (chessAction === 'dock') {
+    applyChess(
+      chessReduce(chess, { k: 'build', cell, kind: 'dock' }, chessCtx()),
+      BALANCE.chess.dockCost,
+    );
     return;
   }
 

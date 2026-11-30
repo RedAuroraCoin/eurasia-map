@@ -73,6 +73,8 @@ export const BalanceSchema = z.object({
     towerIncome: z.number().int().min(0).max(1000),
     rocketCost: z.number().int().positive().max(5000),
     rocketShotCost: z.number().int().min(0).max(5000),
+    /** A harbour on the coast; the sea takes it back when it rises. */
+    dockCost: z.number().int().min(0).max(10000),
     rocketRange: z.number().int().positive().max(20),
     rocketCentreChance: z.number().min(0).max(1),
     rocketRingChance: z.number().min(0).max(1),
@@ -225,6 +227,11 @@ const RAW = {
      * target stands inside it.
      */
     rocketCost: 500,
+    /**
+     * A harbour. Expensive on purpose: it is the only thing you can build anywhere on
+     * the coast instead of next to the king, and it drowns first.
+     */
+    dockCost: 700,
     /** A shot costs money whether it hits or misses: the rockets are spent. */
     rocketShotCost: 250,
     rocketRange: 7,

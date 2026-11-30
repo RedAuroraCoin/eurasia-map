@@ -1,6 +1,14 @@
 import { BALANCE } from '../balance';
 import { hash01, hashString } from '../rng';
-import { buildSpots, legalTargets, neighbours, recruitSpots, rocketCells, spotOf } from './moves';
+import {
+  buildSpots,
+  dockSpots,
+  legalTargets,
+  neighbours,
+  recruitSpots,
+  rocketCells,
+  spotOf,
+} from './moves';
 import type { MapSize } from '../map/types';
 import type {
   ChessCommand,
@@ -208,6 +216,7 @@ export function createChessGame(size: MapSize, seed: number, ctx: ChessCtx, nowM
     seaLevel: BALANCE.flood.startLevel,
     towers: {},
     rockets: {},
+    docks: {},
     volcanoes: {},
     lava: {},
     coins: [start, start],
@@ -281,6 +290,11 @@ function endTurn(
   const rockets: Record<string, Side> = {};
   for (const [cell, side] of Object.entries(state.rockets)) {
     if (ground(Number(cell)) >= seaLevel) rockets[cell] = side;
+  }
+  // A dock is the first thing the tide takes: it stands on the very edge of the water.
+  const docks: Record<string, Side> = {};
+  for (const [cell, side] of Object.entries(state.docks)) {
+    if (ground(Number(cell)) >= seaLevel) docks[cell] = side;
   }
 
   // --- volcanoes -----------------------------------------------------------
@@ -440,9 +454,11 @@ function endTurn(
   // A structure is a structure: the report counts towers and rocket bases together.
   const towersLost =
     Object.keys(state.towers).length +
-    Object.keys(state.rockets).length -
+    Object.keys(state.rockets).length +
+    Object.keys(state.docks).length -
     Object.keys(towers).length -
-    Object.keys(rockets).length;
+    Object.keys(rockets).length -
+    Object.keys(docks).length;
   if (drowned > 0 || towersLost > 0)
     events.push({ t: 'drowned', pieces: drowned, towers: towersLost });
   if (seaLevel !== state.seaLevel) events.push({ t: 'sea', level: seaLevel });
@@ -472,6 +488,7 @@ function endTurn(
     pieces,
     towers,
     rockets,
+    docks,
     volcanoes,
     lava,
     winner: decided ? decided.side : null,
@@ -524,6 +541,12 @@ export function chessReduce(
       delete rockets[String(cmd.to)];
       events.push({ t: 'rocketTaken', cell: cmd.to, side: rocketSide });
     }
+    const docks = { ...state.docks };
+    const dockSide = state.docks[String(cmd.to)];
+    if (dockSide !== undefined) {
+      delete docks[String(cmd.to)];
+      events.push({ t: 'dockTaken', cell: cmd.to, side: dockSide });
+    }
 
     events.push({ t: 'moved', piece: piece.id, from: piece.cell, to: cmd.to });
     if (victim) events.push({ t: 'captured', piece: victim.id, kind: victim.kind, cell: cmd.to });
@@ -536,6 +559,7 @@ export function chessReduce(
         pieces: remaining,
         towers,
         rockets,
+        docks,
         lastMove: { piece: piece.id, from: piece.cell, to: cmd.to },
       },
       ctx,
@@ -547,6 +571,20 @@ export function chessReduce(
 
   if (cmd.k === 'build') {
     const kind = cmd.kind ?? 'tower';
+
+    if (kind === 'dock') {
+      const cost = BALANCE.chess.dockCost;
+      if (state.coins[state.turn] < cost) return reject(state, 'no_coins');
+      // The coast is the rule: a dock anywhere the sea touches dry ground.
+      if (!dockSpots(state, ctx).includes(cmd.cell)) return reject(state, 'not_coastal');
+      const coins: [number, number] = [state.coins[0], state.coins[1]];
+      coins[state.turn] -= cost;
+      const docks = { ...state.docks, [String(cmd.cell)]: state.turn };
+      events.push({ t: 'dockBuilt', cell: cmd.cell, side: state.turn, cost });
+      const next = endTurn({ ...state, docks, coins }, ctx, events, null);
+      return { ok: true, state: next, events };
+    }
+
     const cost = kind === 'rocket' ? BALANCE.chess.rocketCost : BALANCE.chess.towerCost;
     if (state.coins[state.turn] < cost) return reject(state, 'no_coins');
     if (!buildSpots(state, ctx).includes(cmd.cell)) return reject(state, 'not_adjacent');
@@ -601,7 +639,7 @@ export function chessReduce(
     type Hit = {
       cell: number;
       piece: Piece | null;
-      kind: PieceKind | 'tower' | 'rocket';
+      kind: PieceKind | 'tower' | 'rocket' | 'dock';
       side: Side;
     };
     const hits: Hit[] = [];
@@ -641,9 +679,11 @@ export function chessReduce(
 
     const towers = { ...state.towers };
     const rockets = { ...state.rockets };
+    const docks = { ...state.docks };
     for (const hit of hits) {
       if (hit.kind === 'tower') delete towers[String(hit.cell)];
       if (hit.kind === 'rocket') delete rockets[String(hit.cell)];
+      if (hit.kind === 'dock') delete docks[String(hit.cell)];
     }
 
     // A king killed by a rocket loses, whoever fired it. If one shot takes both
@@ -727,14 +767,14 @@ function structuresInZone(
   state: ChessState,
   cell: number,
   ctx: ChessCtx,
-): { cell: number; kind: 'tower' | 'rocket'; ring: number; side: Side }[] {
+): { cell: number; kind: 'tower' | 'rocket' | 'dock'; ring: number; side: Side }[] {
   const centre = spotOf(cell, ctx.cols);
   const ringOf = (target: number): number => {
     const spot = spotOf(target, ctx.cols);
     return Math.max(Math.abs(spot.row - centre.row), Math.abs(spot.col - centre.col));
   };
 
-  const out: { cell: number; kind: 'tower' | 'rocket'; ring: number; side: Side }[] = [];
+  const out: { cell: number; kind: 'tower' | 'rocket' | 'dock'; ring: number; side: Side }[] = [];
   for (const [key, side] of Object.entries(state.towers)) {
     const target = Number(key);
     const ring = ringOf(target);
@@ -744,6 +784,11 @@ function structuresInZone(
     const target = Number(key);
     const ring = ringOf(target);
     if (ring <= 1) out.push({ cell: target, kind: 'rocket', ring, side });
+  }
+  for (const [key, side] of Object.entries(state.docks)) {
+    const target = Number(key);
+    const ring = ringOf(target);
+    if (ring <= 1) out.push({ cell: target, kind: 'dock', ring, side });
   }
   return out;
 }

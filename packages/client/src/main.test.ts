@@ -671,6 +671,73 @@ describe('single-player shell', () => {
     expect(cones[1]?.stage).toBe(2);
   });
 
+  it('builds a dock on the coast, for 700, and only there', async () => {
+    const map = getMap(1600);
+    const wet = (cell: number): boolean => map.mask[cell] !== '#';
+    const neighbourCells = (cell: number): number[] => {
+      const row = Math.floor(cell / map.cols);
+      const col = cell % map.cols;
+      const out: number[] = [];
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          if (dr === 0 && dc === 0) continue;
+          const r = row + dr;
+          const c = col + dc;
+          if (r < 0 || c < 0 || r >= map.rows || c >= map.cols) continue;
+          out.push(r * map.cols + c);
+        }
+      }
+      return out;
+    };
+
+    const base = createChessGame(1600, 37, {
+      isLand: (cell) => map.mask[cell] === '#',
+      elev: map.elev,
+      rows: map.rows,
+      cols: map.cols,
+      cellCount: map.mask.length,
+    });
+    const occupied = new Set(base.pieces.map((piece) => piece.cell));
+    const coast = [...map.mask].findIndex(
+      (char, cell) =>
+        char === '#' && !occupied.has(cell) && neighbourCells(cell).some((next) => wet(next)),
+    );
+    const inland = [...map.mask].findIndex(
+      (char, cell) =>
+        char === '#' && !occupied.has(cell) && neighbourCells(cell).every((next) => !wet(next)),
+    );
+    if (coast < 0 || inland < 0) throw new Error('the board has no coast or no inland');
+
+    saveChessGame(localStorage, { ...base, coins: [2000, 2000] });
+    localStorage.setItem('eurasia.settings.v2', JSON.stringify({ mode: 'chess' }));
+
+    const { getChess } = await boot();
+    flushFrames();
+
+    const dockButton = [...document.querySelectorAll('.build-bar .button')].find((button) =>
+      button.textContent?.startsWith('Dock · '),
+    ) as HTMLButtonElement;
+    dockButton.click();
+    flushFrames();
+
+    // Inland: the app says no and nothing is built.
+    const bad = cellCentre(map.cols, map.rows, inland);
+    clickCell(bad.x, bad.y);
+    expect(getChess()?.docks[String(inland)]).toBeUndefined();
+    expect(getChess()?.coins[0]).toBe(2000);
+
+    // The coast: built, paid for, and saved.
+    const good = cellCentre(map.cols, map.rows, coast);
+    clickCell(good.x, good.y);
+    expect(getChess()?.docks[String(coast)]).toBe(0);
+    expect(getChess()?.coins[0]).toBe(2000 - BALANCE.chess.dockCost);
+
+    const saved = JSON.parse(localStorage.getItem('eurasia.chess') ?? '{}') as {
+      state?: { docks?: Record<string, number> };
+    };
+    expect(saved.state?.docks?.[String(coast)]).toBe(0);
+  });
+
   it('paints a burning cell as lava, under the cone that caused it', async () => {
     const map = getMap(1600);
     const base = createChessGame(1600, 23, {
@@ -823,6 +890,7 @@ describe('single-player shell', () => {
     );
     expect(labels).toEqual([
       `Tower · ${BALANCE.chess.towerCost}`,
+      `Dock · ${BALANCE.chess.dockCost}`,
       `Rocket · ${BALANCE.chess.rocketCost}`,
       `Pawn · ${BALANCE.chess.pawnCost}`,
       `Fire · ${BALANCE.chess.rocketShotCost}`,

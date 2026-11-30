@@ -27,6 +27,7 @@ const GLYPHS: Record<UnitRole, string> = {
   pawn: 'P',
   tower: '',
   rocket: 'M',
+  dock: '⚓',
 };
 
 const glyphFor = (role: UnitRole): string => GLYPHS[role];
@@ -264,11 +265,19 @@ export class Flat2D implements View {
         const row = Math.floor(unit.cell / map.cols);
         const cx = ox + col * cell + cell / 2;
         const cy = oy + row * cell + cell / 2;
-        const radius = Math.max(2, cell * (unit.role === 'tower' ? 0.46 : 0.4));
-        // Towers keep the side's own colour, as the two castle models do.
-        ctx.fillStyle = unit.role === 'tower' ? TOWER_COLOURS[unit.side] : SIDE_COLOURS[unit.side];
+        const solid = unit.role === 'tower' || unit.role === 'dock';
+        const radius = Math.max(2, cell * (unit.role === 'tower' ? 0.46 : solid ? 0.42 : 0.4));
+        // Towers keep the side's own colour, as the two castle models do. A dock is
+        // timber, with a dark border and an anchor: it belongs to a side, but it is
+        // not a fortification.
+        ctx.fillStyle =
+          unit.role === 'tower'
+            ? TOWER_COLOURS[unit.side]
+            : unit.role === 'dock'
+              ? '#a58758'
+              : SIDE_COLOURS[unit.side];
         ctx.beginPath();
-        if (unit.role === 'tower') {
+        if (solid) {
           ctx.rect(cx - radius, cy - radius, radius * 2, radius * 2);
         } else {
           ctx.arc(cx, cy, radius, 0, Math.PI * 2);

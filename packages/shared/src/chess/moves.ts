@@ -57,6 +57,16 @@ const KNIGHT: readonly [number, number][] = [
 export const isDryLand = (cell: number, state: ChessState, ctx: ChessCtx): boolean =>
   ctx.isLand(cell) && (ctx.elev[cell] ?? 0) >= state.seaLevel;
 
+/** Sea: open water, or land the tide has already covered. */
+export const isWater = (cell: number, state: ChessState, ctx: ChessCtx): boolean =>
+  !isDryLand(cell, state, ctx);
+
+/** Dry land with at least one sea neighbour: the only place a dock can stand. */
+export function isCoastal(cell: number, state: ChessState, ctx: ChessCtx): boolean {
+  if (!isDryLand(cell, state, ctx)) return false;
+  return neighbours(cell, ctx).some((next) => isWater(next, state, ctx));
+}
+
 /** Eight neighbours, for the king's step and for building next to it. */
 export function neighbours(cell: number, ctx: ChessCtx): number[] {
   const { row, col } = spotOf(cell, ctx.cols);
@@ -81,7 +91,8 @@ export function legalTargets(state: ChessState, piece: Piece, ctx: ChessCtx): nu
   }
 
   const structureOwner = (cell: number): Side | null => {
-    const side = state.towers[String(cell)] ?? state.rockets[String(cell)];
+    const side =
+      state.towers[String(cell)] ?? state.rockets[String(cell)] ?? state.docks[String(cell)];
     return side === undefined ? null : (side as Side);
   };
 
@@ -176,6 +187,31 @@ export function buildSpots(state: ChessState, ctx: ChessCtx): number[] {
       state.towers[String(cell)] === undefined &&
       state.rockets[String(cell)] === undefined,
   );
+}
+
+/**
+ * Coastal cells a dock may be built on: dry land with the sea beside it, empty, no
+ * structure, no lava.
+ *
+ * Unlike a tower or a base, a dock is not tied to the king: a harbour is useless if it
+ * has to be dug next to a king standing inland. The coast is the whole rule.
+ */
+export function dockSpots(state: ChessState, ctx: ChessCtx): number[] {
+  const taken = new Set(state.pieces.map((piece) => piece.cell));
+  const out: number[] = [];
+  for (let cell = 0; cell < ctx.cellCount; cell++) {
+    if (!isCoastal(cell, state, ctx)) continue;
+    if (taken.has(cell)) continue;
+    if (state.lava[String(cell)] !== undefined) continue;
+    if (
+      state.towers[String(cell)] !== undefined ||
+      state.rockets[String(cell)] !== undefined ||
+      state.docks[String(cell)] !== undefined
+    )
+      continue;
+    out.push(cell);
+  }
+  return out;
 }
 
 /** One cell a base can aim at, and how close to the base it is. */

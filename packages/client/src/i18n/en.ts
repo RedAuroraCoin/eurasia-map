@@ -53,6 +53,13 @@ export const en = {
     noRocket: 'No rocket base to fire from',
     outOfRange: 'Out of range: a base reaches seven cells',
     noTarget: 'Nothing to hit in that zone',
+    buildDock: (cost: number) => `Dock · ${cost}`,
+    dockTitle: (cost: number) =>
+      `Spend the turn and ${cost} coins on a harbour: coastal land only, and the tide takes it`,
+    dockBuilding: 'Pick a coastal cell — dry land with the sea beside it',
+    dockBuilt: 'Dock built',
+    dockTaken: 'The dock was taken',
+    noDockSpot: 'A dock needs the sea beside it: pick a coastal cell',
     turn: (side: string) => `${side} to move`,
     white: 'White',
     black: 'Black',

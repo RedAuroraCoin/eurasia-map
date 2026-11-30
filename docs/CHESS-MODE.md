@@ -189,6 +189,23 @@ network path, and a save needs only the round each flow started on.
 Flows never spread: the ring around an eruption is the whole of it, and a volcano never
 appears under a flow that is already there.
 
+## Docks
+
+A dock is the only thing that is not built next to the king. It costs **700** and it may
+go on **any dry cell with the sea beside it** — a harbour that had to be dug inland would
+not be a harbour, and a king boxed in by the coast has no other way to spend the money.
+
+- it is a structure like a tower: it blocks a piece of its own side, an enemy can take it
+  by landing on it, and a rocket inside the zone rolls for it by the same odds
+- it **drowns first**: it stands on the very edge of the water, so the round the tide
+  covers its cell it is gone, and the drowned report counts it
+- the model is the Quaternius harbour from the Ultimate Fantasy RTS pack (CC0). Without
+  `models/dock.glb` a procedural plank deck stands in, so a missing file cannot break the
+  board
+
+The rule is the coast itself, not a radius: `dockSpots()` walks the board, keeps dry land
+with a water neighbour, and rejects anything occupied, built on, or under lava.
+
 ## Saving
 
 The game is saved after every applied action, on tab hide and on unload, under

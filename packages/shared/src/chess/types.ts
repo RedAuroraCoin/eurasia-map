@@ -51,6 +51,11 @@ export interface ChessState {
   /** Rocket bases: cell index -> owner. They block like towers and can be taken. */
   readonly rockets: Readonly<Record<string, Side>>;
   /**
+   * Docks: coastal cells only, and the first thing the rising sea takes. Stored the
+   * same way as towers — cell -> owner — because that is all a dock is.
+   */
+  readonly docks: Readonly<Record<string, Side>>;
+  /**
    * Live volcanoes: cell index -> the round it appeared. The stage is derived —
    * `round - spawned` — so a save needs no extra bookkeeping and a replay is exact.
    */
@@ -73,7 +78,7 @@ export type ChessCommand =
       readonly k: 'build';
       readonly cell: number;
       /** A tower (default) or a rocket base; both cost the turn. */
-      readonly kind?: 'tower' | 'rocket';
+      readonly kind?: 'tower' | 'rocket' | 'dock';
     }
   /** Fire a rocket at a 3x3 zone: `cell` is the centre of the zone. */
   | { readonly k: 'fire'; readonly cell: number }
@@ -107,6 +112,8 @@ export type ChessEvent =
       readonly cell: number;
     }
   | { readonly t: 'towerTaken'; readonly cell: number; readonly side: Side }
+  | { readonly t: 'dockBuilt'; readonly cell: number; readonly side: Side; readonly cost: number }
+  | { readonly t: 'dockTaken'; readonly cell: number; readonly side: Side }
   | { readonly t: 'rocketBuilt'; readonly cell: number; readonly side: Side; readonly cost: number }
   | { readonly t: 'rocketTaken'; readonly cell: number; readonly side: Side }
   | {
@@ -122,7 +129,7 @@ export type ChessEvent =
         readonly cell: number;
         /** The piece that died, when a piece died there. */
         readonly piece: number | null;
-        readonly kind: PieceKind | 'tower' | 'rocket';
+        readonly kind: PieceKind | 'tower' | 'rocket' | 'dock';
         readonly side: Side;
       }[];
       /** How many things stood in the zone, hit or not. */
@@ -169,6 +176,8 @@ export type ChessEvent =
   | { readonly t: 'rejected'; readonly code: ChessErrorCode };
 
 export type ChessErrorCode =
+  // A dock needs the sea beside it; this cell has none.
+  | 'not_coastal'
   | 'over'
   | 'no_piece'
   | 'not_yours'

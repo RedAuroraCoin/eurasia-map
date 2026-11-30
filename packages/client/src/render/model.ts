@@ -31,6 +31,19 @@ export const SIDE_MODEL_URLS: readonly [string, string] = [
   'models/castle-b.glb',
 ];
 
+/**
+ * The dock: a Quaternius harbour (CC0) from the Ultimate Fantasy RTS pack, converted
+ * to GLB. Optional like the castles — without it the procedural plank deck stands in.
+ */
+export const DOCK_MODEL_URL = 'models/dock.glb';
+
+/**
+ * A dock is wide and low: the pack models it as a pier three cells long, and the unit
+ * box would flatten it into a coaster. This scale keeps the deck readable and lets the
+ * jetty overhang its cell by a fifth, which is what a pier should do.
+ */
+export const DOCK_SCALE = 1.2;
+
 /** Used for meshes that carry no material colour of their own. */
 const DEFAULT_HEX = '#cfc7b4';
 
@@ -143,8 +156,31 @@ export async function loadSideModels(): Promise<
   return [a ?? shared, b ?? shared];
 }
 
-/** Returns null when there is no model at `url` — the caller keeps its fallback. */
-export async function loadBuildingModel(url: string): Promise<THREE.BufferGeometry | null> {
+/**
+ * A dock keeps its own proportions: the building fit makes everything one unit tall,
+ * which turns a pier into a fence post. The footprint is fitted instead, and the
+ * height follows from the model.
+ */
+export function normalizeDock(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
+  geometry.computeBoundingBox();
+  const box = geometry.boundingBox;
+  if (!box) return geometry;
+
+  const size = new THREE.Vector3();
+  box.getSize(size);
+  const widest = Math.max(size.x, size.z);
+  const scale = widest > 1e-6 ? DOCK_SCALE / widest : 1;
+  const center = new THREE.Vector3();
+  box.getCenter(center);
+  geometry.translate(-center.x, -box.min.y, -center.z);
+  geometry.scale(scale, scale, scale);
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
+/** The merged model, before any fitting: the caller decides what to do with it. */
+export async function loadRawModel(url: string): Promise<THREE.BufferGeometry | null> {
   if (typeof fetch !== 'function') return null;
   try {
     const response = await fetch(url);
@@ -153,10 +189,15 @@ export async function loadBuildingModel(url: string): Promise<THREE.BufferGeomet
     // Imported only once a model actually exists, so it is not in the main bundle.
     const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
     const gltf = await new GLTFLoader().parseAsync(data, '');
-    const merged = mergeObject(gltf.scene);
-    return merged ? normalizeToUnitBox(merged) : null;
+    return mergeObject(gltf.scene);
   } catch (error) {
-    console.warn('[eurasia] custom building model ignored:', error);
+    console.warn('[eurasia] custom model ignored:', error);
     return null;
   }
+}
+
+/** Returns null when there is no model at `url` — the caller keeps its fallback. */
+export async function loadBuildingModel(url: string): Promise<THREE.BufferGeometry | null> {
+  const merged = await loadRawModel(url);
+  return merged ? normalizeToUnitBox(merged) : null;
 }

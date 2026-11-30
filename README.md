@@ -12,6 +12,8 @@ data: Natural Earth coastlines and ETOPO 2022 elevations.
   because the same cell count over a third of the ground is a coarser picture; each grid is
   sized to hold its target at very nearly the real coastline (IoU 0.98-0.99).
 
+`models/dock.glb` is the Quaternius dock from the Ultimate Fantasy RTS pack (CC0).
+
 Chess is played on the 1600-cell board of whichever map is chosen. Volcanoes open on
 random dry cells from round 3, warning yellow then orange then red before they take
 whatever stands on them. An eruption leaves lava on the eight neighbours: orange cells

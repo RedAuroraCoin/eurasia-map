@@ -13,7 +13,7 @@ import type { PieceKind } from '@eurasia/shared';
  * head on the same turned foot.
  */
 
-export type UnitRole = PieceKind | 'tower' | 'rocket';
+export type UnitRole = PieceKind | 'tower' | 'rocket' | 'dock';
 
 /** What the scene needs to draw one piece or tower. */
 export interface UnitInstance {
@@ -226,6 +226,25 @@ function build(role: UnitRole): THREE.BufferGeometry {
       break;
     }
 
+    case 'dock': {
+      // The fallback when models/dock.glb is missing: a plank deck on four posts,
+      // low enough that a piece standing behind it still reads.
+      const deck = new THREE.BoxGeometry(0.8, 0.06, 0.9);
+      deck.translate(0, 0.16, 0);
+      parts.push(deck);
+      for (const [dx, dz] of [
+        [0.32, 0.36],
+        [-0.32, 0.36],
+        [0.32, -0.36],
+        [-0.32, -0.36],
+      ] as const) {
+        const post = new THREE.CylinderGeometry(0.04, 0.045, 0.2, 8);
+        post.translate(dx, 0.1, dz);
+        parts.push(post);
+      }
+      break;
+    }
+
     case 'rocket': {
       // The fallback when models/rocket.glb is missing: a squat base with a tube
       // tipped towards the enemy, which reads as artillery and not as a keep.
@@ -286,5 +305,7 @@ export const TOWER_COLOUR = TOWER_COLOURS[0];
 export function unitColour(role: UnitRole, side: 0 | 1): string {
   if (role === 'tower') return TOWER_COLOURS[side];
   if (role === 'rocket') return ROCKET_COLOUR;
+  // Timber, the same for both sides: the tint from a real model does the owning.
+  if (role === 'dock') return '#a58758';
   return SIDE_COLOURS[side];
 }
