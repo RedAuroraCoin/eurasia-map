@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { describe, expect, it } from 'vitest';
 import { DOCK_DECK_FRACTION, DOCK_LENGTH, mergeObject, normalizeDock } from './model';
+import { DOCK_LEAN, DOCK_LIFT, dockPlacement } from './dock';
 
 /**
  * The Quaternius port (`Port_FirstAge_Level1`), measured: it has to arrive as one
@@ -22,6 +23,45 @@ const loadDock = async (): Promise<THREE.BufferGeometry> => {
   if (!merged) throw new Error('the dock model did not merge');
   return normalizeDock(merged);
 };
+
+describe('where a pier stands', () => {
+  const height = 1.4;
+
+  it('leans out over the water, with its land end just inside the shore', () => {
+    const spot = dockPlacement({ x: 0, z: 0 }, { x: 1, z: 0 }, 0, height);
+    // Past the midpoint, towards the water cell.
+    expect(spot.x).toBeCloseTo(0.5 + DOCK_LEAN, 5);
+    expect(spot.z).toBeCloseTo(0, 5);
+
+    // The far end of the model lands just inside the land cell: touching the bank, not
+    // buried in it, and not short of it either.
+    const landEnd = spot.x - DOCK_LENGTH / 2;
+    expect(landEnd).toBeGreaterThan(-0.25);
+    expect(landEnd).toBeLessThan(0.25);
+  });
+
+  it('turns its long axis from the land cell towards the water', () => {
+    // East: no rotation at all, because the model's long axis is its own +x.
+    expect(dockPlacement({ x: 0, z: 0 }, { x: 1, z: 0 }, 0, height).angle).toBeCloseTo(0, 5);
+    // South (+z): a quarter turn the other way.
+    expect(dockPlacement({ x: 0, z: 0 }, { x: 0, z: 1 }, 0, height).angle).toBeCloseTo(
+      -Math.PI / 2,
+      5,
+    );
+    // And the rotation really does send +x along the land -> sea direction.
+    const spot = dockPlacement({ x: 2, z: -3 }, { x: 2, z: 4 }, 0, height);
+    const dir = { x: Math.cos(spot.angle), z: -Math.sin(spot.angle) };
+    expect(dir.x).toBeCloseTo(0, 5);
+    expect(dir.z).toBeCloseTo(1, 5);
+  });
+
+  it('puts the deck on the waterline, with the pilings under it', () => {
+    const spot = dockPlacement({ x: 0, z: 0 }, { x: 1, z: 0 }, 0.02, height);
+    const deck = spot.y + height * DOCK_DECK_FRACTION;
+    expect(deck).toBeCloseTo(0.02 + DOCK_LIFT, 5);
+    expect(spot.y).toBeLessThan(deck);
+  });
+});
 
 describe('the dock model', () => {
   it('merges into one geometry with vertex colours', async () => {

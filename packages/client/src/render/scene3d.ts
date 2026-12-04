@@ -14,17 +14,12 @@ import {
 import { createCastleGeometry, towerFromCastle } from './castle';
 import { createKingGeometry } from './king';
 import { createStormLook, type StormLook } from './storm-look';
-import {
-  DOCK_DECK_FRACTION,
-  DOCK_MODEL_URL,
-  loadRawModel,
-  loadSideModels,
-  normalizeDock,
-} from './model';
+import { DOCK_MODEL_URL, loadRawModel, loadSideModels, normalizeDock } from './model';
 import { createRocketGeometry } from './rocket';
 import { FIRE_PARTS, HALO_OUTER, firePartY } from './fire';
 import { blastFrame } from './blast';
 import { createLavaGeometry, LAVA_COLOURS, lavaPulse } from './lava';
+import { dockPlacement } from './dock';
 import {
   createBandGeometry,
   createMouthGeometry,
@@ -1136,20 +1131,15 @@ export class Scene3D implements View {
       );
       mesh.castShadow = this.quality === 'high';
       list.forEach((unit, index) => {
-        // A pier lies across the shoreline: half on the land cell, half over the water
-        // cell it reaches into. Its base sits on the waterline, not on the land, or the
-        // land half climbs the bank and the sea half hangs in the air.
+        // A pier stands in the water at the foot of the coast, leaning out from the
+        // shore: the coast here is a step of one to two cells, so a deck laid across the
+        // middle of it is either buried in the bank or hanging in the air.
         if (unit.role === 'dock' && unit.sea !== undefined) {
           const land = cellToWorld(this.map, unit.cell);
           const sea = cellToWorld(this.map, unit.sea);
-          const angle = Math.atan2(-(sea.z - land.z), sea.x - land.x);
-          const height = this.dockHeight || 1;
-          matrix.makeRotationY(angle);
-          matrix.setPosition(
-            (land.x + sea.x) / 2,
-            this.seaSurface() - height * DOCK_DECK_FRACTION,
-            (land.z + sea.z) / 2,
-          );
+          const spot = dockPlacement(land, sea, this.seaSurface(), this.dockHeight);
+          matrix.makeRotationY(spot.angle);
+          matrix.setPosition(spot.x, spot.y, spot.z);
           mesh.setMatrixAt(index, matrix);
           return;
         }

@@ -199,8 +199,15 @@ money.
 A pier is **two cells**: the land it is built from, and the water cell it reaches into.
 The water is picked when the dock is built — straight out of the shore first, then the
 cell with the most water around it — and stored, so the rules and the picture agree. Two
-piers never share the same water, and the model lies across the shoreline: the deck on
-the waterline, the warehouse on the land end.
+piers never share the same water.
+
+Where it stands is a rendering decision with a measured reason. The coast of this map is a
+step, not a beach: on the 1600-cell board the land beside the water is 1.4 to 2.6 units
+above the sea, while the port model is 1.4 tall. A deck laid across the middle of that
+step is either buried in the bank or hanging two units over the water. So the pier leans
+out from the shore (`DOCK_LEAN` 0.35) and rides just above the waterline (`DOCK_LIFT`
+0.15): its land end disappears into the bank, the deck and the warehouse stand clear, and
+the pilings are under the sea where they belong.
 
 - it is a structure like a tower: it blocks a piece of its own side, an enemy can take it
   by landing on it, and a rocket inside the zone rolls for it by the same odds
