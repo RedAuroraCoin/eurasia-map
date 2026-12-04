@@ -187,11 +187,12 @@ export function parseChess(raw: unknown, ctx: ChessCtx): ChessState | null {
         continue;
       }
       if (!isRecord(value)) return null;
-      const { side, sea } = value;
+      const { side, sea, kind } = value;
       if (!isSide(side)) return null;
       if (!isNumber(sea) || !Number.isInteger(sea) || sea < 0 || sea >= ctx.cellCount) return null;
       if (sea === cell) return null;
-      dockMap[key] = { side, sea };
+      if (kind !== undefined && kind !== 'dock' && kind !== 'ship') return null;
+      dockMap[key] = { side, sea, kind: kind === 'ship' ? 'ship' : 'dock' };
     }
   }
 

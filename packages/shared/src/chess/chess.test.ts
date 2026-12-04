@@ -716,7 +716,11 @@ describe('docks', () => {
     expect(coast.ok).toBe(true);
     if (!coast.ok) return;
     // Two cells: the land it is built from, and the water it reaches into.
-    expect(coast.state.docks[String(at(3, 6))]).toEqual({ side: 0, sea: at(3, 7) });
+    expect(coast.state.docks[String(at(3, 6))]).toEqual({
+      side: 0,
+      sea: at(3, 7),
+      kind: 'dock',
+    });
     expect(coast.state.coins[0]).toBe(1000 - BALANCE.chess.dockCost);
     expect(coast.events.find((event) => event.t === 'dockBuilt')).toMatchObject({
       cell: at(3, 6),
@@ -745,6 +749,29 @@ describe('docks', () => {
     expect(second.ok).toBe(true);
     if (!second.ok) return;
     expect(second.state.docks[String(at(4, 6))]?.sea).toBe(at(4, 7));
+  });
+
+  it('moors a ship in the same slot, for nothing', () => {
+    const game = state(kings(), { coins: [0, 0], turn: 0 });
+    const out = chessReduce(game, { k: 'build', cell: at(3, 6), kind: 'ship' }, ctxSea());
+    expect(out.ok).toBe(true);
+    if (!out.ok) return;
+    // Free, and it keeps both cells like a pier.
+    expect(out.state.coins[0]).toBe(0);
+    expect(out.state.docks[String(at(3, 6))]).toEqual({
+      side: 0,
+      sea: at(3, 7),
+      kind: 'ship',
+    });
+
+    // A ship is not a way around the coast rule.
+    const inland = chessReduce(
+      state(kings(), { coins: [0, 0], turn: 0 }),
+      { k: 'build', cell: at(3, 3), kind: 'ship' },
+      ctxSea(),
+    );
+    expect(inland.ok).toBe(false);
+    if (!inland.ok) expect(inland.code).toBe('not_coastal');
   });
 
   it('is out of reach without the coins', () => {

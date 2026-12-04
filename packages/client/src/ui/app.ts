@@ -29,6 +29,8 @@ export interface AppHandlers {
   onFire: () => void;
   /** Chess only: arm a dock, which may go anywhere on the coast. */
   onDock: () => void;
+  /** Chess only: moor a ship in a dock's slot. On trial, and free. */
+  onShip: () => void;
   /** Single-player only: create a room and go there. */
   onInvite: () => void;
   onConnectionStatus?: (
@@ -86,8 +88,10 @@ export class App {
   private readonly onRocket: () => void;
   private readonly onFire: () => void;
   private readonly onDock: () => void;
+  private readonly onShip: () => void;
   private buildButton!: HTMLButtonElement;
   private dockButton!: HTMLButtonElement;
+  private shipButton!: HTMLButtonElement;
   private recruitButton!: HTMLButtonElement;
   private rocketButton!: HTMLButtonElement;
   private fireButton!: HTMLButtonElement;
@@ -105,6 +109,7 @@ export class App {
     this.onRocket = handlers.onRocket;
     this.onFire = handlers.onFire;
     this.onDock = handlers.onDock;
+    this.onShip = handlers.onShip;
     // --- canvas + stage -------------------------------------------------
     this.canvas = h('canvas', {
       attrs: {
@@ -337,6 +342,13 @@ export class App {
       on: { click: () => this.onRecruit() },
     }) as HTMLButtonElement;
 
+    this.shipButton = h('button', {
+      class: 'button build-action',
+      text: t.chess.buildShip(BALANCE.chess.shipCost),
+      attrs: { type: 'button', title: t.chess.shipTitle(BALANCE.chess.shipCost) },
+      on: { click: () => this.onShip() },
+    }) as HTMLButtonElement;
+
     this.dockButton = h('button', {
       class: 'button build-action',
       text: t.chess.buildDock(BALANCE.chess.dockCost),
@@ -491,6 +503,7 @@ export class App {
       h('span', { class: 'build-bar-label', text: t.panel.build }),
       this.buildButton,
       this.dockButton,
+      this.shipButton,
       this.rocketButton,
       this.recruitButton,
       this.fireButton,
@@ -529,9 +542,10 @@ export class App {
    * Which "instead of a move" action is armed, if any: building a tower and
    * recruiting a pawn are both turns, so only one can be picked at a time.
    */
-  setAction(action: 'none' | 'tower' | 'rocket' | 'pawn' | 'fire' | 'dock'): void {
+  setAction(action: 'none' | 'tower' | 'rocket' | 'pawn' | 'fire' | 'dock' | 'ship'): void {
     this.buildButton.classList.toggle('armed', action === 'tower');
     this.dockButton.classList.toggle('armed', action === 'dock');
+    this.shipButton.classList.toggle('armed', action === 'ship');
     this.rocketButton.classList.toggle('armed', action === 'rocket');
     this.recruitButton.classList.toggle('armed', action === 'pawn');
     this.fireButton.classList.toggle('armed', action === 'fire');

@@ -14,12 +14,19 @@ import {
 import { createCastleGeometry, towerFromCastle } from './castle';
 import { createKingGeometry } from './king';
 import { createStormLook, type StormLook } from './storm-look';
-import { DOCK_MODEL_URL, loadRawModel, loadSideModels, normalizeDock } from './model';
+import {
+  DOCK_MODEL_URL,
+  SHIP_MODEL_URL,
+  loadRawModel,
+  loadSideModels,
+  normalizeDock,
+  normalizeShip,
+} from './model';
 import { createRocketGeometry } from './rocket';
 import { FIRE_PARTS, HALO_OUTER, firePartY } from './fire';
 import { blastFrame } from './blast';
 import { createLavaGeometry, LAVA_COLOURS, lavaPulse } from './lava';
-import { dockPlacement } from './dock';
+import { dockPlacement, shipPlacement } from './dock';
 import {
   createBandGeometry,
   createMouthGeometry,
@@ -310,6 +317,23 @@ export class Scene3D implements View {
   }
 
   /**
+   * The ship, fetched once and only when one is on the board. Same idea as the pier: the
+   * file lands late, the units are rebuilt, and without the file the procedural hull stays.
+   */
+  private loadShipOnce(): void {
+    if (this.shipRequested) return;
+    this.shipRequested = true;
+    void loadRawModel(SHIP_MODEL_URL).then((geometry) => {
+      if (!geometry) return;
+      this.shipGeometry?.dispose();
+      this.shipGeometry = normalizeShip(geometry);
+      this.shipGeometry.computeBoundingBox();
+      this.shipHeight = this.shipGeometry.boundingBox?.max.y ?? 0;
+      if (this.lastUnits.some((unit) => unit.role === 'ship')) this.setUnits(this.lastUnits);
+    });
+  }
+
+  /**
    * The harbour model, fetched once and only when a dock is actually on the board.
    * The castle loader rebuilds units when its file lands; this one does the same.
    */
@@ -423,6 +447,10 @@ export class Scene3D implements View {
   private dockRequested = false;
   /** The loaded model's height, so the deck can be put on the waterline. */
   private dockHeight = 0;
+  /** The ship on trial, moored like a pier. Null keeps the procedural hull. */
+  private shipGeometry: THREE.BufferGeometry | null = null;
+  private shipRequested = false;
+  private shipHeight = 0;
   /** The rocket base is built in code, one geometry per side, cached. */
   private rocketGeometries: [THREE.BufferGeometry | null, THREE.BufferGeometry | null] = [
     null,
@@ -1088,6 +1116,7 @@ export class Scene3D implements View {
       this.loadCustomModelOnce();
     }
     if (units.some((unit) => unit.role === 'dock')) this.loadDockOnce();
+    if (units.some((unit) => unit.role === 'ship')) this.loadShipOnce();
     for (const mesh of this.unitMeshes) {
       this.scene.remove(mesh);
       (mesh.material as THREE.Material).dispose();
@@ -1114,7 +1143,8 @@ export class Scene3D implements View {
       const castle = first.role === 'tower' ? this.towerGeometry(first.side) : null;
       const rocket = first.role === 'rocket' ? this.rocketGeometry(first.side) : null;
       const dock = first.role === 'dock' ? this.dockGeometry : null;
-      const model = castle ?? rocket ?? dock;
+      const ship = first.role === 'ship' ? this.shipGeometry : null;
+      const model = castle ?? rocket ?? dock ?? ship;
       const tint = model ? buildingTint(first.side, MODEL_TINT_STRENGTH) : null;
       const material = new THREE.MeshLambertMaterial({
         // A tinted model keeps its own palette: only a light lean towards the
@@ -1134,10 +1164,15 @@ export class Scene3D implements View {
         // A pier stands in the water at the foot of the coast, leaning out from the
         // shore: the coast here is a step of one to two cells, so a deck laid across the
         // middle of it is either buried in the bank or hanging in the air.
-        if (unit.role === 'dock' && unit.sea !== undefined) {
+        if ((unit.role === 'dock' || unit.role === 'ship') && unit.sea !== undefined) {
           const land = cellToWorld(this.map, unit.cell);
           const sea = cellToWorld(this.map, unit.sea);
-          const spot = dockPlacement(land, sea, this.seaSurface(), this.dockHeight);
+          // A pier puts its deck on the waterline; a ship puts its hull in the water, a
+          // draft deep, or it reads as a toy parked on the sea.
+          const spot =
+            unit.role === 'ship'
+              ? shipPlacement(land, sea, this.seaSurface(), this.shipHeight)
+              : dockPlacement(land, sea, this.seaSurface(), this.dockHeight);
           matrix.makeRotationY(spot.angle);
           matrix.setPosition(spot.x, spot.y, spot.z);
           mesh.setMatrixAt(index, matrix);
@@ -1704,6 +1739,8 @@ export class Scene3D implements View {
     }
     this.dockGeometry?.dispose();
     this.dockGeometry = null;
+    this.shipGeometry?.dispose();
+    this.shipGeometry = null;
     this.composer?.dispose();
     this.composer = null;
     this.bloom = null;

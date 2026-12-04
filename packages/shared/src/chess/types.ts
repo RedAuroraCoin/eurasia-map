@@ -40,6 +40,8 @@ export interface Piece {
 export interface Dock {
   readonly side: Side;
   readonly sea: number;
+  /** A harbour building, or a moored ship. Ships are on trial: no sailing yet. */
+  readonly kind?: 'dock' | 'ship';
 }
 
 export interface ChessState {
@@ -84,7 +86,7 @@ export type ChessCommand =
       readonly k: 'build';
       readonly cell: number;
       /** A tower (default) or a rocket base; both cost the turn. */
-      readonly kind?: 'tower' | 'rocket' | 'dock';
+      readonly kind?: 'tower' | 'rocket' | 'dock' | 'ship';
     }
   /** Fire a rocket at a 3x3 zone: `cell` is the centre of the zone. */
   | { readonly k: 'fire'; readonly cell: number }

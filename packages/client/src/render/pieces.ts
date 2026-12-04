@@ -13,7 +13,7 @@ import type { PieceKind } from '@eurasia/shared';
  * head on the same turned foot.
  */
 
-export type UnitRole = PieceKind | 'tower' | 'rocket' | 'dock';
+export type UnitRole = PieceKind | 'tower' | 'rocket' | 'dock' | 'ship';
 
 /** What the scene needs to draw one piece or tower. */
 export interface UnitInstance {
@@ -228,6 +228,19 @@ function build(role: UnitRole): THREE.BufferGeometry {
       break;
     }
 
+    case 'ship': {
+      // The fallback when models/ship.glb is missing: a hull with a mast, low and long.
+      const hull = new THREE.CylinderGeometry(0.16, 0.22, 0.9, 8);
+      hull.rotateZ(Math.PI / 2);
+      hull.scale(1, 0.55, 1);
+      hull.translate(0, 0.14, 0);
+      parts.push(hull);
+      const mast = new THREE.CylinderGeometry(0.025, 0.03, 0.6, 6);
+      mast.translate(0, 0.45, 0);
+      parts.push(mast);
+      break;
+    }
+
     case 'dock': {
       // The fallback when models/dock.glb is missing: a plank deck on four posts,
       // low enough that a piece standing behind it still reads.
@@ -309,5 +322,6 @@ export function unitColour(role: UnitRole, side: 0 | 1): string {
   if (role === 'rocket') return ROCKET_COLOUR;
   // Timber, the same for both sides: the tint from a real model does the owning.
   if (role === 'dock') return '#a58758';
+  if (role === 'ship') return '#b27f59';
   return SIDE_COLOURS[side];
 }

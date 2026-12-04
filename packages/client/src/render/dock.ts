@@ -1,4 +1,4 @@
-import { DOCK_DECK_FRACTION } from './model';
+import { DOCK_DECK_FRACTION, SHIP_DRAFT } from './model';
 
 /**
  * Where a pier goes, as pure arithmetic: the scene only feeds in cell centres.
@@ -29,6 +29,22 @@ export interface DockPlacement {
   readonly z: number;
   /** Y rotation that turns the model's long axis from the land cell to the water cell. */
   readonly angle: number;
+}
+
+/**
+ * A ship in the same slot: the same line out from the shore, but its hull sits in the
+ * water instead of on it — `SHIP_DRAFT` of the height is below the surface, which is what
+ * makes it look afloat rather than parked.
+ */
+export function shipPlacement(
+  land: Point2,
+  sea: Point2,
+  seaY: number,
+  modelHeight: number,
+): DockPlacement {
+  const pier = dockPlacement(land, sea, seaY, modelHeight);
+  const height = modelHeight > 0 ? modelHeight : 1;
+  return { ...pier, y: seaY - height * SHIP_DRAFT };
 }
 
 export function dockPlacement(

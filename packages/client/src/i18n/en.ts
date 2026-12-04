@@ -60,6 +60,11 @@ export const en = {
     dockBuilt: 'Dock built',
     dockTaken: 'The dock was taken',
     noDockSpot: 'A dock needs the sea beside it: pick a coastal cell',
+    buildShip: (cost: number) => `Ship · ${cost}`,
+    shipTitle: (cost: number) =>
+      `Moor a ship where a dock would go — on trial, ${cost} coins, and it cannot sail yet`,
+    shipBuilding: 'Pick a coastal cell — the ship moors beside it',
+    shipBuilt: 'Ship moored',
     turn: (side: string) => `${side} to move`,
     white: 'White',
     black: 'Black',

@@ -574,8 +574,10 @@ export function chessReduce(
   if (cmd.k === 'build') {
     const kind = cmd.kind ?? 'tower';
 
-    if (kind === 'dock') {
-      const cost = BALANCE.chess.dockCost;
+    if (kind === 'dock' || kind === 'ship') {
+      // A ship is moored where a pier would be, and for now it is free: the model is on
+      // trial and nothing sails yet.
+      const cost = kind === 'ship' ? BALANCE.chess.shipCost : BALANCE.chess.dockCost;
       if (state.coins[state.turn] < cost) return reject(state, 'no_coins');
       // The coast is the rule: a dock anywhere the sea touches dry ground.
       if (!dockSpots(state, ctx).includes(cmd.cell)) return reject(state, 'not_coastal');
@@ -585,7 +587,8 @@ export function chessReduce(
       // picture and the rules have to agree on which cell that is.
       const sea = dockSeaSpot(state, ctx, cmd.cell);
       if (sea === null) return reject(state, 'not_coastal');
-      const docks = { ...state.docks, [String(cmd.cell)]: { side: state.turn, sea } };
+      const built: Dock = { side: state.turn, sea, kind: kind === 'ship' ? 'ship' : 'dock' };
+      const docks: Record<string, Dock> = { ...state.docks, [String(cmd.cell)]: built };
       events.push({ t: 'dockBuilt', cell: cmd.cell, side: state.turn, cost });
       const next = endTurn({ ...state, docks, coins }, ctx, events, null);
       return { ok: true, state: next, events };

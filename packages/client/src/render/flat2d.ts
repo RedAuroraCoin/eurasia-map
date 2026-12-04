@@ -28,6 +28,7 @@ const GLYPHS: Record<UnitRole, string> = {
   tower: '',
   rocket: 'M',
   dock: '⚓',
+  ship: '⛵',
 };
 
 const glyphFor = (role: UnitRole): string => GLYPHS[role];
@@ -268,7 +269,7 @@ export class Flat2D implements View {
         // A pier is two cells: a plank deck lying across the shoreline, from the land
         // half to the water half. Drawn as one rotated rectangle so the join is not a
         // seam, then the anchor marks the land end.
-        if (unit.role === 'dock' && unit.sea !== undefined) {
+        if ((unit.role === 'dock' || unit.role === 'ship') && unit.sea !== undefined) {
           const seaCol = unit.sea % map.cols;
           const seaRow = Math.floor(unit.sea / map.cols);
           const sx = ox + seaCol * cell + cell / 2;
@@ -289,7 +290,7 @@ export class Flat2D implements View {
             ctx.font = `${Math.round(cell * 0.5)}px sans-serif`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText('⚓', cx, cy + cell * 0.02);
+            ctx.fillText(unit.role === 'ship' ? '⛵' : '⚓', cx, cy + cell * 0.02);
           }
           continue;
         }

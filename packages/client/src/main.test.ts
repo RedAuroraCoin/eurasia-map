@@ -891,6 +891,7 @@ describe('single-player shell', () => {
     expect(labels).toEqual([
       `Tower · ${BALANCE.chess.towerCost}`,
       `Dock · ${BALANCE.chess.dockCost}`,
+      `Ship · ${BALANCE.chess.shipCost}`,
       `Rocket · ${BALANCE.chess.rocketCost}`,
       `Pawn · ${BALANCE.chess.pawnCost}`,
       `Fire · ${BALANCE.chess.rocketShotCost}`,

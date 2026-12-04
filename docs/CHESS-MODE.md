@@ -220,6 +220,17 @@ the pilings are under the sea where they belong.
 The rule is the coast itself, not a radius: `dockSpots()` walks the board, keeps dry land
 with a water neighbour, and rejects anything occupied, built on, or under lava.
 
+## Ships (on trial)
+
+There is a **Ship** button next to the dock. It costs **0**, moors in the same two-cell
+slot as a pier, and does nothing else: no sailing, no cargo, no combat. It exists so the
+model can be looked at on the real board before any rule is built around it.
+
+The model is a galleon whose masts are as tall as its hull is long, so it is fitted by
+length (1.9 cells) and sunk a draft deep (`SHIP_DRAFT` 0.16) — a ship standing on the sea
+looks like a toy. Everything else about it is the pier: it blocks its own side, can be
+taken, is a rocket target, and drowns with the tide.
+
 ## Saving
 
 The game is saved after every applied action, on tab hide and on unload, under

@@ -37,6 +37,22 @@ export const SIDE_MODEL_URLS: readonly [string, string] = [
  */
 export const DOCK_MODEL_URL = 'models/dock.glb';
 
+/** The ship, on trial: a tall galleon from the same pack, moored like a pier. */
+export const SHIP_MODEL_URL = 'models/ship.glb';
+
+/**
+ * A ship is fitted by its length, like the pier: 1.9 cells covers the land and water
+ * halves. Its masts are as tall as its hull is long — that is the model, not a mistake.
+ */
+export const SHIP_LENGTH = 1.9;
+
+/**
+ * How much of the hull is under the water, as a fraction of the model's height. A ship
+ * drawn sitting on top of the sea reads as a toy; a ship with its waterline below the
+ * surface reads as afloat.
+ */
+export const SHIP_DRAFT = 0.16;
+
 /**
  * A pier spans two cells — the land half and the water half — so its long axis is
  * fitted to 1.9 cells: the two centres are one cell apart, and the model has to cover
@@ -165,6 +181,11 @@ export async function loadSideModels(): Promise<
  * height follows from the model.
  */
 export function normalizeDock(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
+  return normalizeFootprint(geometry, DOCK_LENGTH);
+}
+
+/** Fit the footprint — the widest of x and z — to `length`, and stand the model on 0. */
+function normalizeFootprint(geometry: THREE.BufferGeometry, length: number): THREE.BufferGeometry {
   geometry.computeBoundingBox();
   const box = geometry.boundingBox;
   if (!box) return geometry;
@@ -172,7 +193,7 @@ export function normalizeDock(geometry: THREE.BufferGeometry): THREE.BufferGeome
   const size = new THREE.Vector3();
   box.getSize(size);
   const widest = Math.max(size.x, size.z);
-  const scale = widest > 1e-6 ? DOCK_LENGTH / widest : 1;
+  const scale = widest > 1e-6 ? length / widest : 1;
   const center = new THREE.Vector3();
   box.getCenter(center);
   geometry.translate(-center.x, -box.min.y, -center.z);
@@ -180,6 +201,15 @@ export function normalizeDock(geometry: THREE.BufferGeometry): THREE.BufferGeome
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
   return geometry;
+}
+
+/**
+ * The ship: its long axis is z in the file, while every placement here assumes x, so it
+ * is turned once at load and then fitted like the pier.
+ */
+export function normalizeShip(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
+  geometry.rotateY(Math.PI / 2);
+  return normalizeFootprint(geometry, SHIP_LENGTH);
 }
 
 /** The merged model, before any fitting: the caller decides what to do with it. */

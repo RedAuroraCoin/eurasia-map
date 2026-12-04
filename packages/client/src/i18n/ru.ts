@@ -61,6 +61,11 @@ export const ru: Dict = {
     dockBuilt: 'Док построен',
     dockTaken: 'Док захвачен',
     noDockSpot: 'Доку нужно море рядом: выберите клетку на берегу',
+    buildShip: (cost: number) => `Корабль · ${cost}`,
+    shipTitle: (cost: number) =>
+      `Поставить корабль на место дока — на пробу, ${cost} монет, ходить пока не умеет`,
+    shipBuilding: 'Выберите прибрежную клетку — корабль встанет рядом',
+    shipBuilt: 'Корабль поставлен',
     turn: (side: string) => `Ходят ${side}`,
     white: 'белые',
     black: 'чёрные',

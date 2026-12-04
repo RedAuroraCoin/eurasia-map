@@ -103,7 +103,11 @@ describe('the dock in a save', () => {
     const raw = JSON.parse(JSON.stringify(game)) as Record<string, unknown>;
     raw.docks = { [String(coast.land)]: { side: 0, sea: coast.sea } };
     const parsed = parseChess(raw, ctx);
-    expect(parsed?.docks[String(coast.land)]).toEqual({ side: 0, sea: coast.sea });
+    expect(parsed?.docks[String(coast.land)]).toEqual({
+      side: 0,
+      sea: coast.sea,
+      kind: 'dock',
+    });
   });
 
   it('widens a 0.1.4 dock, which had one cell and a bare owner', () => {
@@ -113,6 +117,14 @@ describe('the dock in a save', () => {
     const parsed = parseChess(raw, ctx);
     expect(parsed?.docks[String(coast.land)]?.side).toBe(1);
     expect(parsed?.docks[String(coast.land)]?.sea).toBeGreaterThanOrEqual(0);
+  });
+
+  it('remembers that the slot holds a ship, not a pier', () => {
+    const game = fresh();
+    const raw = JSON.parse(JSON.stringify(game)) as Record<string, unknown>;
+    raw.docks = { [String(coast.land)]: { side: 0, sea: coast.sea, kind: 'ship' } };
+    const parsed = parseChess(raw, ctx);
+    expect(parsed?.docks[String(coast.land)]?.kind).toBe('ship');
   });
 
   it('refuses a pier that stands on its own land cell', () => {
