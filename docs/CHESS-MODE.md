@@ -199,9 +199,9 @@ not be a harbour, and a king boxed in by the coast has no other way to spend the
   by landing on it, and a rocket inside the zone rolls for it by the same odds
 - it **drowns first**: it stands on the very edge of the water, so the round the tide
   covers its cell it is gone, and the drowned report counts it
-- the model is the Quaternius harbour from the Ultimate Fantasy RTS pack (CC0). Without
-  `models/dock.glb` a procedural plank deck stands in, so a missing file cannot break the
-  board
+- the model is `Port_FirstAge_Level1` from the Quaternius Ultimate Fantasy RTS pack
+  (CC0, 3,364 triangles): a harbour with a warehouse on it. Without `models/dock.glb` a
+  procedural plank deck stands in, so a missing file cannot break the board
 
 The rule is the coast itself, not a radius: `dockSpots()` walks the board, keeps dry land
 with a water neighbour, and rejects anything occupied, built on, or under lava.

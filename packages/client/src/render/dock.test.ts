@@ -7,9 +7,9 @@ import { describe, expect, it } from 'vitest';
 import { DOCK_SCALE, mergeObject, normalizeDock } from './model';
 
 /**
- * The Quaternius harbour, measured: it has to arrive as one geometry with vertex
- * colours, fit the unit box, and — after the dock scale — still be wider than it is
- * tall and no larger than a couple of cells.
+ * The Quaternius port (`Port_FirstAge_Level1`), measured: it has to arrive as one
+ * geometry with vertex colours and, after the dock fit, still read as a waterfront
+ * building rather than as a second tower.
  */
 
 const loadDock = async (): Promise<THREE.BufferGeometry> => {
@@ -40,9 +40,10 @@ describe('the dock model', () => {
     const depth = box.max.z - box.min.z;
     const height = box.max.y - box.min.y;
 
-    // Low and wide: a dock that stood up like a keep would read as a second tower.
+    // A harbour has a warehouse on it, so it is taller than a bare pier — but it must
+    // stay wider than it is tall, and inside one cell of height.
     expect(height).toBeLessThan(Math.max(width, depth));
-    expect(height).toBeLessThan(0.8);
+    expect(height).toBeLessThan(1);
     // It may overhang its cell a little, and no more than that.
     expect(Math.max(width, depth)).toBeCloseTo(DOCK_SCALE, 2);
     expect(box.min.y).toBeCloseTo(0, 3);
