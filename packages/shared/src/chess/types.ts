@@ -16,7 +16,7 @@ import type { MapSize } from '../map/types';
 export type Side = 0 | 1;
 
 /** How a game ended: a king taken, a king drowned, or a king hit by a rocket. */
-export type WinHow = 'king' | 'drowned' | 'rocket' | 'volcano';
+export type WinHow = 'king' | 'drowned' | 'rocket' | 'volcano' | 'cannon';
 
 export type PieceKind = 'king' | 'queen' | 'rook' | 'bishop' | 'knight' | 'pawn';
 
@@ -34,6 +34,13 @@ export interface Piece {
    * fact for saves and for any future rule that needs it.
    */
   readonly moved: boolean;
+}
+
+/** A ship: one water cell, and the side it belongs to. It sails and fires. */
+export interface Ship {
+  readonly id: number;
+  readonly side: Side;
+  readonly cell: number;
 }
 
 /** A pier: the land cell is the key, and `sea` is the water it reaches into. */
@@ -63,6 +70,8 @@ export interface ChessState {
    * water cell it reaches into, so the model can stand across the shoreline.
    */
   readonly docks: Readonly<Record<string, Dock>>;
+  /** Ships at sea: one cell each, water only, and they can fire two cells out. */
+  readonly ships: readonly Ship[];
   /**
    * Live volcanoes: cell index -> the round it appeared. The stage is derived —
    * `round - spawned` — so a save needs no extra bookkeeping and a replay is exact.
@@ -90,6 +99,10 @@ export type ChessCommand =
     }
   /** Fire a rocket at a 3x3 zone: `cell` is the centre of the zone. */
   | { readonly k: 'fire'; readonly cell: number }
+  /** Sail a ship up to `shipRange` cells across open water. */
+  | { readonly k: 'sail'; readonly ship: number; readonly to: number }
+  /** Fire a ship's cannon at one cell within `shipShotRange`. */
+  | { readonly k: 'cannon'; readonly ship: number; readonly cell: number }
   /** Recruit a pawn into one of your own towers, instead of moving a piece. */
   | { readonly k: 'recruit'; readonly cell: number };
 
@@ -122,6 +135,18 @@ export type ChessEvent =
   | { readonly t: 'towerTaken'; readonly cell: number; readonly side: Side }
   | { readonly t: 'dockBuilt'; readonly cell: number; readonly side: Side; readonly cost: number }
   | { readonly t: 'dockTaken'; readonly cell: number; readonly side: Side }
+  | { readonly t: 'sailed'; readonly ship: number; readonly from: number; readonly to: number }
+  | {
+      readonly t: 'cannon';
+      readonly ship: number;
+      readonly cell: number;
+      /** What the ball took, if anything stood there. */
+      readonly killed: {
+        readonly piece: number | null;
+        readonly kind: PieceKind | 'tower' | 'rocket' | 'dock' | 'ship';
+        readonly side: Side;
+      } | null;
+    }
   | { readonly t: 'rocketBuilt'; readonly cell: number; readonly side: Side; readonly cost: number }
   | { readonly t: 'rocketTaken'; readonly cell: number; readonly side: Side }
   | {
@@ -137,7 +162,7 @@ export type ChessEvent =
         readonly cell: number;
         /** The piece that died, when a piece died there. */
         readonly piece: number | null;
-        readonly kind: PieceKind | 'tower' | 'rocket' | 'dock';
+        readonly kind: PieceKind | 'tower' | 'rocket' | 'dock' | 'ship';
         readonly side: Side;
       }[];
       /** How many things stood in the zone, hit or not. */
@@ -186,6 +211,8 @@ export type ChessEvent =
 export type ChessErrorCode =
   // A dock needs the sea beside it; this cell has none.
   | 'not_coastal'
+  | 'no_ship'
+  | 'not_water'
   | 'over'
   | 'no_piece'
   | 'not_yours'

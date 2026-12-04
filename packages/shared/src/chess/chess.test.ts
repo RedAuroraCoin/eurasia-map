@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../balance';
 import { MAP_CONFIG } from '../map';
 import { getMap } from '../map';
-import { buildSpots, legalTargets, rocketReach } from './moves';
+import { buildSpots, cannonTargets, legalTargets, rocketReach, sailTargets } from './moves';
 import {
   CAMP_FLOOR,
   PIECES_PER_SIDE,
@@ -10,7 +10,7 @@ import {
   createChessGame,
   seaLevelForRound,
 } from './rules';
-import type { ChessCtx, ChessState, Piece, PieceKind, Side } from './types';
+import type { ChessCtx, ChessState, Piece, PieceKind, Ship, Side } from './types';
 
 /**
  * An 8x8 board of dry, flat land: chess rules are easier to read without the
@@ -43,6 +43,7 @@ const state = (pieces: Piece[], extra: Partial<ChessState> = {}): ChessState => 
   volcanoes: {},
   lava: {},
   docks: {},
+  ships: [],
   pieces,
   turn: 0,
   round: 0,
@@ -756,13 +757,10 @@ describe('docks', () => {
     const out = chessReduce(game, { k: 'build', cell: at(3, 6), kind: 'ship' }, ctxSea());
     expect(out.ok).toBe(true);
     if (!out.ok) return;
-    // Free, and it keeps both cells like a pier.
+    // Free, and it floats on the water cell beside the shore, not in the dock map.
     expect(out.state.coins[0]).toBe(0);
-    expect(out.state.docks[String(at(3, 6))]).toEqual({
-      side: 0,
-      sea: at(3, 7),
-      kind: 'ship',
-    });
+    expect(out.state.docks[String(at(3, 6))]).toBeUndefined();
+    expect(out.state.ships).toEqual([{ id: 1, side: 0, cell: at(3, 7) }]);
 
     // A ship is not a way around the coast rule.
     const inland = chessReduce(
@@ -852,6 +850,131 @@ describe('docks', () => {
     if (!out.ok) return;
     const fired = out.events.find((event) => event.t === 'fired');
     expect(fired).toBeTruthy();
+  });
+});
+
+describe('ships at sea', () => {
+  /** Columns 0-4 are land, 5-7 are open water: a coast with a sea to sail in. */
+  const ctxOpen = (): ChessCtx => ({
+    isLand: (cell) => cell % 8 < 5,
+    elev: Array.from({ length: 64 }, (_, cell) => 150 + cell * 10),
+    rows: 8,
+    cols: 8,
+    cellCount: 64,
+  });
+
+  const withShip = (cell: number, extra: Partial<ChessState> = {}): ChessState =>
+    state([piece(1, 0, 'king', at(0, 0)), piece(2, 1, 'king', at(7, 0))], {
+      ships: [{ id: 7, side: 0, cell }],
+      ...extra,
+    });
+
+  const shipOf = (game: ChessState): Ship => {
+    const ship = game.ships[0];
+    if (!ship) throw new Error('no ship on the board');
+    return ship;
+  };
+
+  it('sails five cells over water, and no further', () => {
+    const game = withShip(at(7, 6));
+    const targets = sailTargets(game, shipOf(game), ctxOpen());
+    // Five cells up the same column is in reach...
+    expect(targets).toContain(at(2, 6));
+    // ...and six is not.
+    expect(targets).not.toContain(at(1, 6));
+    // Sideways along the coast and out to sea are both open.
+    expect(targets).toContain(at(7, 5));
+    expect(targets).toContain(at(7, 7));
+    // Land is not water, however close.
+    expect(targets).not.toContain(at(7, 4));
+  });
+
+  it('cannot sail through land or through another hull', () => {
+    const game = withShip(at(3, 6), {
+      ships: [
+        { id: 7, side: 0, cell: at(3, 6) },
+        { id: 8, side: 1, cell: at(3, 5) },
+      ],
+    });
+    const targets = sailTargets(game, shipOf(game), ctxOpen());
+    expect(targets).not.toContain(at(3, 5));
+    expect(targets).not.toContain(at(3, 4));
+  });
+
+  it('sails as a turn, and refuses dry land', () => {
+    const game = withShip(at(3, 6));
+    const out = chessReduce(game, { k: 'sail', ship: 7, to: at(3, 5) }, ctxOpen());
+    expect(out.ok).toBe(true);
+    if (!out.ok) return;
+    expect(out.state.ships[0]?.cell).toBe(at(3, 5));
+    expect(out.state.turn).toBe(1);
+    expect(out.events.find((event) => event.t === 'sailed')).toMatchObject({
+      ship: 7,
+      from: at(3, 6),
+      to: at(3, 5),
+    });
+
+    const dry = chessReduce(game, { k: 'sail', ship: 7, to: at(3, 4) }, ctxOpen());
+    expect(dry.ok).toBe(false);
+    if (!dry.ok) expect(dry.code).toBe('not_water');
+  });
+
+  it('fires two cells, takes an enemy piece, and leaves its own alone', () => {
+    const enemy = piece(9, 1, 'rook', at(3, 4));
+    const friend = piece(10, 0, 'rook', at(4, 4));
+    const game = withShip(at(3, 6), {
+      pieces: [piece(1, 0, 'king', at(0, 0)), piece(2, 1, 'king', at(7, 0)), enemy, friend],
+    });
+
+    const guns = cannonTargets(game, shipOf(game), ctxOpen());
+    expect(guns).toContain(at(3, 4));
+    expect(guns).not.toContain(at(4, 4));
+
+    const out = chessReduce(game, { k: 'cannon', ship: 7, cell: at(3, 4) }, ctxOpen());
+    expect(out.ok).toBe(true);
+    if (!out.ok) return;
+    expect(out.state.pieces.some((entry) => entry.id === 9)).toBe(false);
+    expect(out.events.find((event) => event.t === 'cannon')).toMatchObject({
+      cell: at(3, 4),
+      killed: { piece: 9, kind: 'rook', side: 1 },
+    });
+
+    // Out of range is not a target.
+    const far = chessReduce(game, { k: 'cannon', ship: 7, cell: at(7, 4) }, ctxOpen());
+    expect(far.ok).toBe(false);
+    if (!far.ok) expect(far.code).toBe('no_target');
+  });
+
+  it('wins the game when the ball takes a king', () => {
+    const king = piece(9, 1, 'king', at(3, 4));
+    const game = withShip(at(3, 6), {
+      pieces: [piece(1, 0, 'king', at(0, 0)), king],
+    });
+    const out = chessReduce(game, { k: 'cannon', ship: 7, cell: at(3, 4) }, ctxOpen());
+    expect(out.ok).toBe(true);
+    if (!out.ok) return;
+    expect(out.state.winner).toBe(0);
+    expect(out.events.find((event) => event.t === 'won')).toMatchObject({
+      side: 0,
+      how: 'cannon',
+    });
+  });
+
+  it('sinks when a rocket falls on it', () => {
+    const game = withShip(at(3, 6), {
+      coins: [2000, 0],
+      rockets: { [String(at(3, 4))]: 0 },
+      turn: 0,
+      round: 5,
+    });
+    // Fire at the ship's cell until a roll lands: the odds are 50% in the centre.
+    let sunk = false;
+    for (let round = 5; round < 25 && !sunk; round++) {
+      const out = chessReduce({ ...game, round }, { k: 'fire', cell: at(3, 6) }, ctxOpen());
+      if (!out.ok) continue;
+      if (out.state.ships.length === 0) sunk = true;
+    }
+    expect(sunk).toBe(true);
   });
 });
 

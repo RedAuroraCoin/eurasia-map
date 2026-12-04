@@ -119,12 +119,15 @@ describe('the dock in a save', () => {
     expect(parsed?.docks[String(coast.land)]?.sea).toBeGreaterThanOrEqual(0);
   });
 
-  it('remembers that the slot holds a ship, not a pier', () => {
+  it('turns a 0.1.7 moored ship into a ship at sea', () => {
     const game = fresh();
     const raw = JSON.parse(JSON.stringify(game)) as Record<string, unknown>;
     raw.docks = { [String(coast.land)]: { side: 0, sea: coast.sea, kind: 'ship' } };
     const parsed = parseChess(raw, ctx);
-    expect(parsed?.docks[String(coast.land)]?.kind).toBe('ship');
+    // The slot is gone: a ship is a unit now, standing on the water it was built beside.
+    expect(parsed?.docks[String(coast.land)]).toBeUndefined();
+    expect(parsed?.ships).toHaveLength(1);
+    expect(parsed?.ships[0]).toMatchObject({ side: 0, cell: coast.sea });
   });
 
   it('refuses a pier that stands on its own land cell', () => {

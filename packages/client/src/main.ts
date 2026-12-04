@@ -15,6 +15,7 @@ import {
   type GameState,
   type GameEvent,
   rocketReach,
+  sailTargets,
   type MapSize,
   type ReachCell,
   type RegionId,
@@ -36,6 +37,7 @@ import {
 import { MultiplayerClient, createInvite, parseRoomFromUrl } from './multiplayer/client';
 import {
   buildSpots,
+  cannonTargets,
   chessReduce,
   createChessGame,
   legalTargets,
@@ -84,6 +86,8 @@ let lastWorldDay = Number.NEGATIVE_INFINITY;
 // ---------------------------------------------------------------- chess mode
 let chess: ChessState | null = null;
 let chessSelected: number | null = null;
+/** A selected ship: it sails or fires instead of moving a piece. */
+let shipSelected: number | null = null;
 /** Both are a turn instead of a move, so only one can be armed at a time. */
 let chessAction: 'none' | 'tower' | 'rocket' | 'pawn' | 'fire' | 'dock' | 'ship' = 'none';
 /** What the last refresh told the view to draw, kept for the tests. */
@@ -708,11 +712,15 @@ const unitsOf = (game: ChessState): UnitInstance[] => {
     // A pier is two cells: the land it is built from, and the water it stands in.
     out.push({
       id: 30_000 + index,
-      role: dock.kind === 'ship' ? 'ship' : 'dock',
+      role: 'dock',
       side: dock.side,
       cell: Number(cell),
       sea: dock.sea,
     });
+  });
+  game.ships.forEach((ship, index) => {
+    // A ship at sea is one cell, and it sails: no land half to draw.
+    out.push({ id: 40_000 + index, role: 'ship', side: ship.side, cell: ship.cell });
   });
   return out;
 };
@@ -804,6 +812,19 @@ function applyChess(result: ReturnType<typeof chessReduce>, cost = BALANCE.chess
         'good',
       );
     if (event.t === 'dockTaken') app.setMessage(t.chess.dockTaken, 'info');
+    if (event.t === 'sailed') app.setMessage(t.chess.sailed, 'info');
+    if (event.t === 'cannon') {
+      app.setMessage(
+        event.killed === null
+          ? t.chess.cannonMiss
+          : t.chess.cannonHit(event.killed.kind === 'king' ? t.chess.king : t.chess.cannonTarget),
+        event.killed === null ? 'info' : 'good',
+      );
+      if (event.killed) {
+        blast = zoneCells(event.cell);
+        view.playBlast(blast);
+      }
+    }
     if (event.t === 'fired') {
       // The explosion plays over the zone that was hit, whatever it killed.
       blast = zoneCells(event.cell);
@@ -853,6 +874,7 @@ function applyChess(result: ReturnType<typeof chessReduce>, cost = BALANCE.chess
     }
   }
   chessAction = 'none';
+  shipSelected = null;
   app.setAction('none');
   clearInspect();
   syncChess();
@@ -995,6 +1017,20 @@ function refreshHints(): void {
     hints = [...new Set(spots)]
       .filter((cell) => bases.some((base) => near(base, cell) <= reach))
       .map((cell) => ({ cell, kind: 'fire' as const }));
+    view.setHints(hints);
+    return;
+  }
+
+  const ship =
+    shipSelected === null ? undefined : chess.ships.find((entry) => entry.id === shipSelected);
+  if (ship) {
+    // Water it can reach, and what its guns can hit: two colours, two verbs.
+    const sail = sailTargets(chess, ship, chessCtx());
+    const guns = cannonTargets(chess, ship, chessCtx());
+    hints = [
+      ...sail.map((cell: number) => ({ cell, kind: 'move' as const })),
+      ...guns.map((cell: number) => ({ cell, kind: 'fire' as const })),
+    ];
     view.setHints(hints);
     return;
   }
@@ -1203,6 +1239,38 @@ function chessClick(cell: number): void {
     aimCell = null;
     applyChess(chessReduce(chess, { k: 'fire', cell }, chessCtx()), BALANCE.chess.rocketShotCost);
     return;
+  }
+
+  // A ship of the side to move: select it, and offer water to sail and targets to hit.
+  // The board is captured once: `chess` is a module-level let, and narrowing does not
+  // survive into a callback.
+  const board = chess;
+  const myShip = board.ships.find((entry) => entry.cell === cell && entry.side === board.turn);
+  if (myShip) {
+    shipSelected = shipSelected === myShip.id ? null : myShip.id;
+    chessSelected = null;
+    view.setSelected(shipSelected === null ? -1 : cell);
+    refreshHints();
+    return;
+  }
+
+  if (shipSelected !== null) {
+    const ship = board.ships.find((entry) => entry.id === shipSelected);
+    if (ship) {
+      // A target with something enemy on it is a cannon shot; empty water is a sail.
+      if (cannonTargets(board, ship, chessCtx()).includes(cell)) {
+        shipSelected = null;
+        applyChess(chessReduce(board, { k: 'cannon', ship: ship.id, cell }, chessCtx()));
+        return;
+      }
+      if (sailTargets(board, ship, chessCtx()).includes(cell)) {
+        shipSelected = null;
+        applyChess(chessReduce(board, { k: 'sail', ship: ship.id, to: cell }, chessCtx()));
+        return;
+      }
+    }
+    shipSelected = null;
+    refreshHints();
   }
 
   // Nothing selected and there is a base under the pointer: show what it can reach.

@@ -300,7 +300,12 @@ export class Flat2D implements View {
         // Towers keep the side's own colour, as the two castle models do. A dock is
         // timber, with a dark border and an anchor: it belongs to a side, but it is
         // not a fortification.
-        ctx.fillStyle = unit.role === 'tower' ? TOWER_COLOURS[unit.side] : SIDE_COLOURS[unit.side];
+        ctx.fillStyle =
+          unit.role === 'tower'
+            ? TOWER_COLOURS[unit.side]
+            : unit.role === 'ship'
+              ? '#b27f59'
+              : SIDE_COLOURS[unit.side];
         ctx.beginPath();
         if (solid) {
           ctx.rect(cx - radius, cy - radius, radius * 2, radius * 2);

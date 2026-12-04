@@ -63,20 +63,27 @@ export const ru: Dict = {
     noDockSpot: 'Доку нужно море рядом: выберите клетку на берегу',
     buildShip: (cost: number) => `Корабль · ${cost}`,
     shipTitle: (cost: number) =>
-      `Поставить корабль на место дока — на пробу, ${cost} монет, ходить пока не умеет`,
-    shipBuilding: 'Выберите прибрежную клетку — корабль встанет рядом',
-    shipBuilt: 'Корабль поставлен',
+      `Спустить корабль на воду у берега за ${cost} монет: пять клеток за ход, пушки бьют на две`,
+    shipBuilding: 'Выберите прибрежную клетку — корабль сойдёт на воду рядом',
+    shipBuilt: 'Корабль спущен на воду',
+    sailed: 'Корабль перешёл',
+    cannonMiss: 'В пределах досягаемости пусто',
+    cannonHit: (what: string) => `Ядро забрало ${what}`,
+    cannonTarget: 'цель',
+    king: 'короля',
     turn: (side: string) => `Ходят ${side}`,
     white: 'белые',
     black: 'чёрные',
-    won: (side: string, how: 'king' | 'drowned' | 'rocket' | 'volcano') =>
+    won: (side: string, how: 'king' | 'drowned' | 'rocket' | 'volcano' | 'cannon') =>
       how === 'king'
         ? `${side} забирают короля и побеждают`
         : how === 'rocket'
           ? `${side} побеждают — чужая ракета накрыла короля`
           : how === 'volcano'
             ? `${side} побеждают — вулкан забрал чужого короля`
-            : `${side} побеждают — чужой король утонул`,
+            : how === 'cannon'
+              ? `${side} побеждают — пушечное ядро забрало чужого короля`
+              : `${side} побеждают — чужой король утонул`,
     lavaFlows: (cells: number) =>
       cells === 1
         ? 'Полилась лава: 1 клетка горит и непроходима'

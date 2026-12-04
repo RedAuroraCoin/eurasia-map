@@ -2,12 +2,14 @@ import { BALANCE } from '../balance';
 import { hash01, hashString } from '../rng';
 import {
   buildSpots,
+  cannonTargets,
   dockSeaSpot,
   dockSpots,
   legalTargets,
   neighbours,
   recruitSpots,
   rocketCells,
+  sailTargets,
   spotOf,
 } from './moves';
 import type { MapSize } from '../map/types';
@@ -219,6 +221,7 @@ export function createChessGame(size: MapSize, seed: number, ctx: ChessCtx, nowM
     towers: {},
     rockets: {},
     docks: {},
+    ships: [],
     volcanoes: {},
     lava: {},
     coins: [start, start],
@@ -293,6 +296,12 @@ function endTurn(
   for (const [cell, side] of Object.entries(state.rockets)) {
     if (ground(Number(cell)) >= seaLevel) rockets[cell] = side;
   }
+  // Ships live on the water: the tide cannot drown them, but a ship whose cell somehow
+  // ends up dry is stranded and gone.
+  const ships = state.ships.filter(
+    (ship) => !ctx.isLand(ship.cell) || ground(ship.cell) < seaLevel,
+  );
+
   // A dock is the first thing the tide takes: it stands on the very edge of the water.
   const docks: Record<string, Dock> = {};
   for (const [cell, dock] of Object.entries(state.docks)) {
@@ -491,6 +500,7 @@ function endTurn(
     towers,
     rockets,
     docks,
+    ships,
     volcanoes,
     lava,
     winner: decided ? decided.side : null,
@@ -587,7 +597,16 @@ export function chessReduce(
       // picture and the rules have to agree on which cell that is.
       const sea = dockSeaSpot(state, ctx, cmd.cell);
       if (sea === null) return reject(state, 'not_coastal');
-      const built: Dock = { side: state.turn, sea, kind: kind === 'ship' ? 'ship' : 'dock' };
+      if (kind === 'ship') {
+        // A ship is not a building: it floats on the water cell beside the shore and
+        // sails from there. The land cell is only where it was launched.
+        const id = state.ships.reduce((max, ship) => Math.max(max, ship.id), 0) + 1;
+        const ships = [...state.ships, { id, side: state.turn, cell: sea }];
+        events.push({ t: 'dockBuilt', cell: cmd.cell, side: state.turn, cost });
+        const next = endTurn({ ...state, ships, coins }, ctx, events, null);
+        return { ok: true, state: next, events };
+      }
+      const built: Dock = { side: state.turn, sea, kind: 'dock' };
       const docks: Record<string, Dock> = { ...state.docks, [String(cmd.cell)]: built };
       events.push({ t: 'dockBuilt', cell: cmd.cell, side: state.turn, cost });
       const next = endTurn({ ...state, docks, coins }, ctx, events, null);
@@ -612,6 +631,65 @@ export function chessReduce(
     events.push({ t: 'built', cell: cmd.cell, side: state.turn, cost });
 
     const next = endTurn({ ...state, towers, coins }, ctx, events, null);
+    return { ok: true, state: next, events };
+  }
+
+  if (cmd.k === 'sail') {
+    const ship = state.ships.find((entry) => entry.id === cmd.ship);
+    if (!ship) return reject(state, 'no_ship');
+    if (ship.side !== state.turn) return reject(state, 'not_yours');
+    if (!sailTargets(state, ship, ctx).includes(cmd.to)) return reject(state, 'not_water');
+
+    const ships = state.ships.map((entry) =>
+      entry.id === ship.id ? { ...entry, cell: cmd.to } : entry,
+    );
+    events.push({ t: 'sailed', ship: ship.id, from: ship.cell, to: cmd.to });
+    const next = endTurn({ ...state, ships }, ctx, events, null);
+    return { ok: true, state: next, events };
+  }
+
+  if (cmd.k === 'cannon') {
+    const ship = state.ships.find((entry) => entry.id === cmd.ship);
+    if (!ship) return reject(state, 'no_ship');
+    if (ship.side !== state.turn) return reject(state, 'not_yours');
+    if (!cannonTargets(state, ship, ctx).includes(cmd.cell)) return reject(state, 'no_target');
+
+    const victim = state.pieces.find((piece) => piece.cell === cmd.cell);
+    const tower = state.towers[String(cmd.cell)];
+    const rocket = state.rockets[String(cmd.cell)];
+    const dock = state.docks[String(cmd.cell)];
+    const hull = state.ships.find((entry) => entry.cell === cmd.cell && entry.side !== ship.side);
+
+    const killed: {
+      piece: number | null;
+      kind: PieceKind | 'tower' | 'rocket' | 'dock' | 'ship';
+      side: Side;
+    } | null = victim
+      ? { piece: victim.id, kind: victim.kind, side: victim.side }
+      : tower !== undefined
+        ? { piece: null, kind: 'tower', side: tower }
+        : rocket !== undefined
+          ? { piece: null, kind: 'rocket', side: rocket }
+          : dock !== undefined
+            ? { piece: null, kind: 'dock', side: dock.side }
+            : hull !== undefined
+              ? { piece: null, kind: 'ship', side: hull.side }
+              : null;
+
+    const pieces = victim ? state.pieces.filter((entry) => entry.id !== victim.id) : state.pieces;
+    const towers = { ...state.towers };
+    const rockets = { ...state.rockets };
+    const docks = { ...state.docks };
+    const ships = state.ships.filter((entry) => entry !== hull);
+    if (tower !== undefined) delete towers[String(cmd.cell)];
+    if (rocket !== undefined) delete rockets[String(cmd.cell)];
+    if (dock !== undefined) delete docks[String(cmd.cell)];
+
+    events.push({ t: 'cannon', ship: ship.id, cell: cmd.cell, killed });
+
+    // A king taken by a cannon ball is a lost game, the same as one taken by a piece.
+    const win = victim?.kind === 'king' ? { side: ship.side, how: 'cannon' as const } : null;
+    const next = endTurn({ ...state, pieces, towers, rockets, docks, ships }, ctx, events, win);
     return { ok: true, state: next, events };
   }
 
@@ -648,7 +726,7 @@ export function chessReduce(
     type Hit = {
       cell: number;
       piece: Piece | null;
-      kind: PieceKind | 'tower' | 'rocket' | 'dock';
+      kind: PieceKind | 'tower' | 'rocket' | 'dock' | 'ship';
       side: Side;
     };
     const hits: Hit[] = [];
@@ -689,11 +767,14 @@ export function chessReduce(
     const towers = { ...state.towers };
     const rockets = { ...state.rockets };
     const docks = { ...state.docks };
+    const sunk = new Set<number>();
     for (const hit of hits) {
       if (hit.kind === 'tower') delete towers[String(hit.cell)];
       if (hit.kind === 'rocket') delete rockets[String(hit.cell)];
       if (hit.kind === 'dock') delete docks[String(hit.cell)];
+      if (hit.kind === 'ship') sunk.add(hit.cell);
     }
+    const ships = state.ships.filter((ship) => !sunk.has(ship.cell));
 
     // A king killed by a rocket loses, whoever fired it. If one shot takes both
     // kings, the shooter is the one who pulled the trigger: they lose.
@@ -710,7 +791,12 @@ export function chessReduce(
     const coins: [number, number] = [state.coins[0], state.coins[1]];
     coins[state.turn] -= BALANCE.chess.rocketShotCost;
 
-    const next = endTurn({ ...state, pieces, towers, rockets, coins }, ctx, events, win);
+    const next = endTurn(
+      { ...state, pieces, towers, rockets, docks, ships, coins },
+      ctx,
+      events,
+      win,
+    );
     return { ok: true, state: next, events };
   }
 
@@ -776,14 +862,19 @@ function structuresInZone(
   state: ChessState,
   cell: number,
   ctx: ChessCtx,
-): { cell: number; kind: 'tower' | 'rocket' | 'dock'; ring: number; side: Side }[] {
+): { cell: number; kind: 'tower' | 'rocket' | 'dock' | 'ship'; ring: number; side: Side }[] {
   const centre = spotOf(cell, ctx.cols);
   const ringOf = (target: number): number => {
     const spot = spotOf(target, ctx.cols);
     return Math.max(Math.abs(spot.row - centre.row), Math.abs(spot.col - centre.col));
   };
 
-  const out: { cell: number; kind: 'tower' | 'rocket' | 'dock'; ring: number; side: Side }[] = [];
+  const out: {
+    cell: number;
+    kind: 'tower' | 'rocket' | 'dock' | 'ship';
+    ring: number;
+    side: Side;
+  }[] = [];
   for (const [key, side] of Object.entries(state.towers)) {
     const target = Number(key);
     const ring = ringOf(target);
@@ -798,6 +889,11 @@ function structuresInZone(
     const target = Number(key);
     const ring = ringOf(target);
     if (ring <= 1) out.push({ cell: target, kind: 'dock', ring, side: dock.side });
+  }
+  // A ship is a target like any other: it is the biggest thing in the water.
+  for (const ship of state.ships) {
+    const ring = ringOf(ship.cell);
+    if (ring <= 1) out.push({ cell: ship.cell, kind: 'ship', ring, side: ship.side });
   }
   return out;
 }

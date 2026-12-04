@@ -62,20 +62,27 @@ export const en = {
     noDockSpot: 'A dock needs the sea beside it: pick a coastal cell',
     buildShip: (cost: number) => `Ship · ${cost}`,
     shipTitle: (cost: number) =>
-      `Moor a ship where a dock would go — on trial, ${cost} coins, and it cannot sail yet`,
-    shipBuilding: 'Pick a coastal cell — the ship moors beside it',
-    shipBuilt: 'Ship moored',
+      `Launch a ship beside the coast for ${cost} coins: five cells a turn, guns reach two`,
+    shipBuilding: 'Pick a coastal cell — the ship launches on the water beside it',
+    shipBuilt: 'Ship launched',
+    sailed: 'The ship has moved',
+    cannonMiss: 'Nothing in range',
+    cannonHit: (what: string) => `The cannon took ${what}`,
+    cannonTarget: 'a target',
+    king: 'the king',
     turn: (side: string) => `${side} to move`,
     white: 'White',
     black: 'Black',
-    won: (side: string, how: 'king' | 'drowned' | 'rocket' | 'volcano') =>
+    won: (side: string, how: 'king' | 'drowned' | 'rocket' | 'volcano' | 'cannon') =>
       how === 'king'
         ? `${side} takes the king and wins`
         : how === 'rocket'
           ? `${side} wins — a rocket hit the other king`
           : how === 'volcano'
             ? `${side} wins — a volcano took the other king`
-            : `${side} wins — the other king drowned`,
+            : how === 'cannon'
+              ? `${side} wins — a cannon ball took the other king`
+              : `${side} wins — the other king drowned`,
     lavaFlows: (cells: number) =>
       cells === 1
         ? 'Lava pours out: 1 cell is on fire and impassable'

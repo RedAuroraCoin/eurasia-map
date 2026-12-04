@@ -1,5 +1,5 @@
 import { BALANCE } from '../balance';
-import type { ChessCtx, ChessState, Piece, Side } from './types';
+import type { ChessCtx, ChessState, Piece, Ship, Side } from './types';
 
 /**
  * Chess movement on a terrain grid.
@@ -243,6 +243,58 @@ export function dockSpots(state: ChessState, ctx: ChessCtx): number[] {
     out.push(cell);
   }
   return out;
+}
+
+/**
+ * Water a ship can reach this turn: up to `shipRange` cells in any of the eight
+ * directions, sliding — another ship stops it, and so does the shore.
+ *
+ * A ship is not a chess piece with a rule, it is a boat: it goes where there is water and
+ * stops where there is not.
+ */
+export function sailTargets(state: ChessState, ship: Ship, ctx: ChessCtx): number[] {
+  const occupied = new Set(state.ships.filter((other) => other.id !== ship.id).map((o) => o.cell));
+  const out: number[] = [];
+  const { row, col } = spotOf(ship.cell, ctx.cols);
+
+  for (const [dr, dc] of ALL8) {
+    for (let step = 1; step <= BALANCE.chess.shipRange; step++) {
+      const next = cellOf(row + dr * step, col + dc * step, ctx);
+      if (next === null) break;
+      // Water only, and no sailing through a hull.
+      if (!isWater(next, state, ctx) || occupied.has(next)) break;
+      out.push(next);
+    }
+  }
+  return out;
+}
+
+/**
+ * What a ship's cannon can hit: enemy pieces and structures within `shipShotRange`
+ * cells. Its own side is never a target — a cannon is aimed, not an area weapon.
+ */
+export function cannonTargets(state: ChessState, ship: Ship, ctx: ChessCtx): number[] {
+  const range = BALANCE.chess.shipShotRange;
+  const { row, col } = spotOf(ship.cell, ctx.cols);
+  const out: number[] = [];
+
+  for (let dr = -range; dr <= range; dr++) {
+    for (let dc = -range; dc <= range; dc++) {
+      if (dr === 0 && dc === 0) continue;
+      const cell = cellOf(row + dr, col + dc, ctx);
+      if (cell === null) continue;
+      const piece = state.pieces.find((entry) => entry.cell === cell);
+      const owner =
+        piece?.side ??
+        state.towers[String(cell)] ??
+        state.rockets[String(cell)] ??
+        state.docks[String(cell)]?.side ??
+        state.ships.find((entry) => entry.cell === cell)?.side;
+      if (owner === undefined || owner === ship.side) continue;
+      out.push(cell);
+    }
+  }
+  return out.sort((a, b) => a - b);
 }
 
 /** One cell a base can aim at, and how close to the base it is. */

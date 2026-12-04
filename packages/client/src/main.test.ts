@@ -738,6 +738,63 @@ describe('single-player shell', () => {
     expect(saved.state?.docks?.[String(coast)]?.side).toBe(0);
   });
 
+  it('launches a ship onto the water beside the coast', async () => {
+    const map = getMap(1600);
+    const wet = (cell: number): boolean => map.mask[cell] !== '#';
+    const around = (cell: number): number[] => {
+      const row = Math.floor(cell / map.cols);
+      const col = cell % map.cols;
+      const out: number[] = [];
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          if (dr === 0 && dc === 0) continue;
+          const r = row + dr;
+          const c = col + dc;
+          if (r < 0 || c < 0 || r >= map.rows || c >= map.cols) continue;
+          out.push(r * map.cols + c);
+        }
+      }
+      return out;
+    };
+
+    const base = createChessGame(1600, 41, {
+      isLand: (cell) => map.mask[cell] === '#',
+      elev: map.elev,
+      rows: map.rows,
+      cols: map.cols,
+      cellCount: map.mask.length,
+    });
+    const occupied = new Set(base.pieces.map((piece) => piece.cell));
+    const coast = [...map.mask].findIndex(
+      (char, cell) => char === '#' && !occupied.has(cell) && around(cell).some(wet),
+    );
+    if (coast < 0) throw new Error('the board has no coast');
+
+    saveChessGame(localStorage, { ...base, coins: [0, 0] });
+    localStorage.setItem('eurasia.settings.v2', JSON.stringify({ mode: 'chess' }));
+
+    const { getChess } = await boot();
+    flushFrames();
+
+    const shipButton = [...document.querySelectorAll('.build-bar .button')].find((button) =>
+      button.textContent?.startsWith('Ship · '),
+    ) as HTMLButtonElement;
+    shipButton.click();
+    flushFrames();
+
+    const at = cellCentre(map.cols, map.rows, coast);
+    clickCell(at.x, at.y);
+
+    const game = getChess();
+    expect(game?.ships).toHaveLength(1);
+    const ship = game?.ships[0];
+    if (!ship) throw new Error('no ship');
+    // It floats on the water beside the shore, not on the land it was launched from.
+    expect(wet(ship.cell)).toBe(true);
+    expect(around(coast)).toContain(ship.cell);
+    expect(game?.docks[String(coast)]).toBeUndefined();
+  });
+
   it('paints a burning cell as lava, under the cone that caused it', async () => {
     const map = getMap(1600);
     const base = createChessGame(1600, 23, {

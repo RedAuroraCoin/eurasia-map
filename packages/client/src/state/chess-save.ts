@@ -7,6 +7,7 @@ import {
   type Piece,
   type PieceKind,
   type RegionId,
+  type Ship,
   type Side,
 } from '@eurasia/shared';
 import type { StorageLike } from './save';
@@ -113,6 +114,7 @@ export function parseChess(raw: unknown, ctx: ChessCtx): ChessState | null {
     towers,
     rockets,
     docks,
+    ships: savedShips,
     volcanoes,
     lava,
     coins,
@@ -171,8 +173,10 @@ export function parseChess(raw: unknown, ctx: ChessCtx): ChessState | null {
   }
 
   // Docks arrived in 0.1.4: an older file simply had none. 0.1.4 wrote the owner as a
-  // bare number and had no water cell, so those are widened here.
+  // bare number and had no water cell, so those are widened here. 0.1.7 kept a moored
+  // ship in this map; those become real ships below.
   const dockMap: Record<string, Dock> = {};
+  const moored: { side: Side; cell: number }[] = [];
   if (docks !== undefined) {
     if (!isRecord(docks)) return null;
     for (const [key, value] of Object.entries(docks)) {
@@ -192,8 +196,35 @@ export function parseChess(raw: unknown, ctx: ChessCtx): ChessState | null {
       if (!isNumber(sea) || !Number.isInteger(sea) || sea < 0 || sea >= ctx.cellCount) return null;
       if (sea === cell) return null;
       if (kind !== undefined && kind !== 'dock' && kind !== 'ship') return null;
-      dockMap[key] = { side, sea, kind: kind === 'ship' ? 'ship' : 'dock' };
+      if (kind === 'ship') {
+        moored.push({ side, cell: sea });
+        continue;
+      }
+      dockMap[key] = { side, sea, kind: 'dock' };
     }
+  }
+
+  // Ships arrived in 0.1.8: a file without them had none, and a moored ship from 0.1.7
+  // becomes one standing on the water it was built beside.
+  const ships: Ship[] = [];
+  if (savedShips !== undefined) {
+    if (!Array.isArray(savedShips)) return null;
+    const seen = new Set<number>();
+    for (const raw of savedShips) {
+      if (!isRecord(raw)) return null;
+      const { id, side, cell } = raw;
+      if (!isNumber(id) || !Number.isInteger(id) || seen.has(id)) return null;
+      if (!isSide(side)) return null;
+      if (!isNumber(cell) || !Number.isInteger(cell) || cell < 0 || cell >= ctx.cellCount)
+        return null;
+      seen.add(id);
+      ships.push({ id, side, cell });
+    }
+  }
+  for (const [index, ship] of moored.entries()) {
+    let id = 1;
+    while (ships.some((entry) => entry.id === id)) id++;
+    ships.push({ id: id + index, side: ship.side, cell: ship.cell });
   }
 
   // Volcanoes arrived in 0.1.1 and lava flows in 0.1.3, so a file without them is a
@@ -220,6 +251,7 @@ export function parseChess(raw: unknown, ctx: ChessCtx): ChessState | null {
     towers: towerMap,
     rockets: rocketMap,
     docks: dockMap,
+    ships,
     volcanoes: volcanoMap,
     lava: lavaMap,
     coins: [Math.floor(coins[0] as number), Math.floor(coins[1] as number)],

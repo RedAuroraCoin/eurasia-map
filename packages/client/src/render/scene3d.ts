@@ -16,6 +16,7 @@ import { createKingGeometry } from './king';
 import { createStormLook, type StormLook } from './storm-look';
 import {
   DOCK_MODEL_URL,
+  SHIP_DRAFT,
   SHIP_MODEL_URL,
   loadRawModel,
   loadSideModels,
@@ -26,7 +27,7 @@ import { createRocketGeometry } from './rocket';
 import { FIRE_PARTS, HALO_OUTER, firePartY } from './fire';
 import { blastFrame } from './blast';
 import { createLavaGeometry, LAVA_COLOURS, lavaPulse } from './lava';
-import { dockPlacement, shipPlacement } from './dock';
+import { dockPlacement } from './dock';
 import {
   createBandGeometry,
   createMouthGeometry,
@@ -1161,18 +1162,23 @@ export class Scene3D implements View {
       );
       mesh.castShadow = this.quality === 'high';
       list.forEach((unit, index) => {
+        // A ship at sea is one cell: it floats on its water cell, a draft deep.
+        if (unit.role === 'ship' && unit.sea === undefined) {
+          const { x, z } = cellToWorld(this.map, unit.cell);
+          const y = this.seaSurface() - (this.shipHeight || 1) * SHIP_DRAFT;
+          matrix.makeTranslation(x, y, z);
+          mesh.setMatrixAt(index, matrix);
+          return;
+        }
+
         // A pier stands in the water at the foot of the coast, leaning out from the
         // shore: the coast here is a step of one to two cells, so a deck laid across the
         // middle of it is either buried in the bank or hanging in the air.
-        if ((unit.role === 'dock' || unit.role === 'ship') && unit.sea !== undefined) {
+        if (unit.role === 'dock' && unit.sea !== undefined) {
           const land = cellToWorld(this.map, unit.cell);
           const sea = cellToWorld(this.map, unit.sea);
-          // A pier puts its deck on the waterline; a ship puts its hull in the water, a
-          // draft deep, or it reads as a toy parked on the sea.
-          const spot =
-            unit.role === 'ship'
-              ? shipPlacement(land, sea, this.seaSurface(), this.shipHeight)
-              : dockPlacement(land, sea, this.seaSurface(), this.dockHeight);
+          // The deck goes on the waterline, not the base: the pilings belong under it.
+          const spot = dockPlacement(land, sea, this.seaSurface(), this.dockHeight);
           matrix.makeRotationY(spot.angle);
           matrix.setPosition(spot.x, spot.y, spot.z);
           mesh.setMatrixAt(index, matrix);

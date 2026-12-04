@@ -220,16 +220,25 @@ the pilings are under the sea where they belong.
 The rule is the coast itself, not a radius: `dockSpots()` walks the board, keeps dry land
 with a water neighbour, and rejects anything occupied, built on, or under lava.
 
-## Ships (on trial)
+## Ships
 
-There is a **Ship** button next to the dock. It costs **0**, moors in the same two-cell
-slot as a pier, and does nothing else: no sailing, no cargo, no combat. It exists so the
-model can be looked at on the real board before any rule is built around it.
+A **Ship** button sits next to the dock. It costs **0** while it is on trial, and it is
+launched onto the water cell beside the coastal cell you pick — the land cell is only the
+slipway.
+
+- **sails five cells a turn** (`shipRange`), in any of the eight directions, over water
+  only: the shore stops it, and so does another hull. It cannot pass through a ship any
+  more than a rook can pass through a tower.
+- **fires two cells** (`shipShotRange`): one aimed shot at a single cell, taking an enemy
+  piece, tower, rocket base, dock or ship. Its own side is never a target — a cannon is
+  aimed, not an area weapon. A king taken by a ball ends the game with `how: 'cannon'`.
+- **one action a turn**: sailing and firing are both the turn, like moving a piece.
+- it **cannot drown**: the sea is its home. A rocket falling on it sinks it, and it is a
+  target in a 3x3 zone like a tower.
 
 The model is a galleon whose masts are as tall as its hull is long, so it is fitted by
 length (1.9 cells) and sunk a draft deep (`SHIP_DRAFT` 0.16) — a ship standing on the sea
-looks like a toy. Everything else about it is the pier: it blocks its own side, can be
-taken, is a rocket target, and drowns with the tide.
+looks like a toy.
 
 ## Saving
 
