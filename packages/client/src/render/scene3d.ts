@@ -193,6 +193,17 @@ export class Scene3D implements View {
   private reducedMotion = false;
 
   private terrain: THREE.InstancedMesh | null = null;
+  /**
+   * An invisible plane over the whole board, used only for picking.
+   *
+   * The terrain mesh holds land cells only — open water has no geometry at all, so a
+   * ray aimed at the sea hit nothing and `pick` answered -1. That made every ship, and
+   * every water cell a ship could sail to, unclickable. The plane closes the board: it
+   * sits at sea level, is fully transparent, and is the last thing the ray is tested
+   * against.
+   */
+  private pickPlane: THREE.Mesh | null = null;
+  private pickPlaneKey = '';
   /** One mesh per side: two silhouettes cannot share an instanced geometry. */
   private buildings: [THREE.InstancedMesh, THREE.InstancedMesh] | null = null;
   /** One chess king per side; only two ever exist, so no instancing. */
@@ -1544,6 +1555,7 @@ export class Scene3D implements View {
     this.raycaster.setFromCamera(this.pointer, this.camera);
 
     const targets: THREE.Object3D[] = [];
+    targets.push(this.ensurePickPlane());
     if (this.buildings) {
       for (const side of [0, 1] as const) {
         if (this.buildings[side].count > 0) targets.push(this.buildings[side]);
@@ -1563,8 +1575,40 @@ export class Scene3D implements View {
       if (hit.object === this.terrain && hit.instanceId !== undefined) {
         return this.terrainCells[hit.instanceId] ?? -1;
       }
+      if (hit.object === this.pickPlane) return worldToCell(this.map, hit.point.x, hit.point.z);
     }
     return -1;
+  }
+
+  /** The picking plane, rebuilt when the board it covers changes. */
+  private ensurePickPlane(): THREE.Mesh {
+    const key = `${this.map.region}:${this.map.cols}x${this.map.rows}`;
+    if (this.pickPlane && this.pickPlaneKey === key) return this.pickPlane;
+
+    if (this.pickPlane) {
+      this.scene.remove(this.pickPlane);
+      this.pickPlane.geometry.dispose();
+      (this.pickPlane.material as THREE.Material).dispose();
+      this.pickPlane = null;
+    }
+
+    const { width, depth } = boardSize(this.map);
+    const plane = new THREE.Mesh(
+      new THREE.PlaneGeometry(width, depth),
+      new THREE.MeshBasicMaterial({
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      }),
+    );
+    plane.rotation.x = -Math.PI / 2;
+    plane.position.y = 0;
+    plane.name = 'pick-plane';
+    this.scene.add(plane);
+    this.pickPlane = plane;
+    this.pickPlaneKey = key;
+    return plane;
   }
 
   /**

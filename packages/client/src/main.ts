@@ -1245,7 +1245,12 @@ function chessClick(cell: number): void {
   // The board is captured once: `chess` is a module-level let, and narrowing does not
   // survive into a callback.
   const board = chess;
-  const myShip = board.ships.find((entry) => entry.cell === cell && entry.side === board.turn);
+  const anyShip = board.ships.find((entry) => entry.cell === cell);
+  if (anyShip && anyShip.side !== board.turn) {
+    app.setMessage(t.chess.notYours, 'error');
+    return;
+  }
+  const myShip = anyShip;
   if (myShip) {
     shipSelected = shipSelected === myShip.id ? null : myShip.id;
     chessSelected = null;
