@@ -75,7 +75,7 @@ export const BalanceSchema = z.object({
     rocketShotCost: z.number().int().min(0).max(5000),
     /** A harbour on the coast; the sea takes it back when it rises. */
     dockCost: z.number().int().min(0).max(10000),
-    /** A ship, moored in a dock's slot. Free while it is on trial. */
+    /** A ship, launched from a dock. */
     shipCost: z.number().int().min(0).max(10000),
     /** How far a ship sails in one turn, in cells. */
     shipRange: z.number().int().positive().max(12),
@@ -238,11 +238,8 @@ const RAW = {
      * the coast instead of next to the king, and it drowns first.
      */
     dockCost: 700,
-    /**
-     * A ship, moored where a pier would go. Zero on purpose: the model is on trial and
-     * there is no sailing yet, so it costs nothing to look at.
-     */
-    shipCost: 0,
+    /** A ship: launched from a dock, and no cheaper than the dock that launches it. */
+    shipCost: 700,
     /** Five cells a turn, any direction: a ship outruns anything on land. */
     shipRange: 5,
     /** Two cells of cannon: close enough that a king on the shore is not safe. */

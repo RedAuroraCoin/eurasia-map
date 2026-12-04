@@ -191,10 +191,10 @@ appears under a flow that is already there.
 
 ## Docks
 
-A dock is the only thing that is not built next to the king. It costs **700** and it may
-go on **any dry cell with open water beside it** — a harbour that had to be dug inland
-would not be a harbour, and a king boxed in by the coast has no other way to spend the
-money.
+A dock costs **700** and goes on **dry coastal land beside the king** — the same adjacency
+rule towers and rocket bases follow. It used to be buildable anywhere on the coast; that
+made the harbour a free-floating outpost, so the king now has to walk to the water it is
+digging into.
 
 A pier is **two cells**: the land it is built from, and the water cell it reaches into.
 The water is picked when the dock is built — straight out of the shore first, then the
@@ -222,9 +222,13 @@ with a water neighbour, and rejects anything occupied, built on, or under lava.
 
 ## Ships
 
-A **Ship** button sits next to the dock. It costs **0** while it is on trial, and it is
-launched onto the water cell beside the coastal cell you pick — the land cell is only the
-slipway.
+A **Ship** button sits next to the dock. It costs **700**, and it is launched from a dock
+you already own: pick the berth water beside the dock, or the water next to that berth when
+the berth itself is taken. No dock, no ship (`no_dock`).
+
+A ship is painted in its side's colour — amber or blue — rather than the light lean a
+castle gets (`SHIP_TINT_STRENGTH` 0.7 against 0.25): at cell scale the hull and the sails
+are the only thing big enough to read as "whose".
 
 - **sails five cells a turn** (`shipRange`), in any of the eight directions, over water
   only: the shore stops it, and so does another hull. It cannot pass through a ship any

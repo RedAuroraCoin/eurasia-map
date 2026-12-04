@@ -16,8 +16,8 @@ data: Natural Earth coastlines and ETOPO 2022 elevations.
 (CC0).
 
 A dock is two cells — the shore and the water it reaches into — and the port model lies
-across the shoreline. `models/ship.glb` is a ship on trial: free while it is
-being judged, it sails five cells a turn and fires two.
+across the shoreline. `models/ship.glb` is a ship: 700 coins, launched from a dock, painted in its side's
+colour, sailing five cells a turn and firing two.
 
 Chess is played on the 1600-cell board of whichever map is chosen. Volcanoes open on
 random dry cells from round 3, warning yellow then orange then red before they take

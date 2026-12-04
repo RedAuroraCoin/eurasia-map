@@ -706,8 +706,12 @@ describe('docks', () => {
 
   const kings = (): Piece[] => [piece(1, 0, 'king', at(0, 0)), piece(2, 1, 'king', at(7, 0))];
 
-  it('goes on the coast and nowhere else, for 700', () => {
-    const game = state(kings(), { coins: [1000, 0], turn: 0 });
+  it('goes on the coast beside the king, and nowhere else, for 700', () => {
+    // The king stands one cell inland of the coast: a dock next to it is legal.
+    const game = state([piece(1, 0, 'king', at(3, 5)), piece(2, 1, 'king', at(7, 0))], {
+      coins: [1000, 0],
+      turn: 0,
+    });
 
     const inland = chessReduce(game, { k: 'build', cell: at(3, 3), kind: 'dock' }, ctxSea());
     expect(inland.ok).toBe(false);
@@ -731,11 +735,12 @@ describe('docks', () => {
 
   it('reaches straight out and never shares its water', () => {
     const ctx = ctxSea();
-    const first = chessReduce(
-      state(kings(), { coins: [5000, 0], turn: 0 }),
-      { k: 'build', cell: at(3, 6), kind: 'dock' },
-      ctx,
-    );
+    // The king at (3,5) is next to both berths used below.
+    const near = state([piece(1, 0, 'king', at(3, 5)), piece(2, 1, 'king', at(7, 0))], {
+      coins: [5000, 0],
+      turn: 0,
+    });
+    const first = chessReduce(near, { k: 'build', cell: at(3, 6), kind: 'dock' }, ctx);
     expect(first.ok).toBe(true);
     if (!first.ok) return;
     // The water beside it is column 7, straight east — not a diagonal puddle.
@@ -752,24 +757,27 @@ describe('docks', () => {
     expect(second.state.docks[String(at(4, 6))]?.sea).toBe(at(4, 7));
   });
 
-  it('moors a ship in the same slot, for nothing', () => {
-    const game = state(kings(), { coins: [0, 0], turn: 0 });
-    const out = chessReduce(game, { k: 'build', cell: at(3, 6), kind: 'ship' }, ctxSea());
+  it('launches from a dock, for 700, and not without one', () => {
+    const noDock = state(kings(), { coins: [5000, 0], turn: 0 });
+    const refused = chessReduce(noDock, { k: 'build', cell: at(3, 7), kind: 'ship' }, ctxSea());
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.code).toBe('no_dock');
+
+    // With a dock of its own, the water beside it is a slipway.
+    const docked = state(kings(), {
+      coins: [5000, 0],
+      turn: 0,
+      docks: { [String(at(3, 6))]: { side: 0, sea: at(3, 7) } },
+    });
+    const out = chessReduce(docked, { k: 'build', cell: at(3, 7), kind: 'ship' }, ctxSea());
     expect(out.ok).toBe(true);
     if (!out.ok) return;
-    // Free, and it floats on the water cell beside the shore, not in the dock map.
-    expect(out.state.coins[0]).toBe(0);
-    expect(out.state.docks[String(at(3, 6))]).toBeUndefined();
+    expect(out.state.coins[0]).toBe(5000 - BALANCE.chess.shipCost);
     expect(out.state.ships).toEqual([{ id: 1, side: 0, cell: at(3, 7) }]);
-
-    // A ship is not a way around the coast rule.
-    const inland = chessReduce(
-      state(kings(), { coins: [0, 0], turn: 0 }),
-      { k: 'build', cell: at(3, 3), kind: 'ship' },
-      ctxSea(),
-    );
-    expect(inland.ok).toBe(false);
-    if (!inland.ok) expect(inland.code).toBe('not_coastal');
+    expect(out.events.find((event) => event.t === 'shipBuilt')).toMatchObject({
+      cell: at(3, 7),
+      cost: BALANCE.chess.shipCost,
+    });
   });
 
   it('is out of reach without the coins', () => {

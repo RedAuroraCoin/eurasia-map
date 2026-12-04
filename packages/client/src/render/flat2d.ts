@@ -7,7 +7,7 @@ import {
   type ReachCell,
   type StormPlan,
 } from '@eurasia/shared';
-import { buildBuildings, ownerTint } from './geometry';
+import { OWNER_TINTS, buildBuildings, ownerTint } from './geometry';
 import { SIDE_COLOURS, TOWER_COLOURS, type UnitInstance, type UnitRole } from './pieces';
 import { HINT_COLOURS, ZONE_COLOURS, type MoveHint } from './hints';
 import { blastFrame } from './blast';
@@ -32,6 +32,11 @@ const GLYPHS: Record<UnitRole, string> = {
 };
 
 const glyphFor = (role: UnitRole): string => GLYPHS[role];
+
+/** The side colours as CSS, for the flat view's ship hulls. */
+const OWNER_TINT_CSS = OWNER_TINTS.map(
+  ([r, g, b]) => `rgb(${r} ${g} ${b})`,
+) as unknown as readonly [string, string];
 
 /**
  * The no-WebGL view, and the low tier for phones that cannot hold 60 fps.
@@ -300,11 +305,13 @@ export class Flat2D implements View {
         // Towers keep the side's own colour, as the two castle models do. A dock is
         // timber, with a dark border and an anchor: it belongs to a side, but it is
         // not a fortification.
+        // A ship is drawn in its side's colour: at cell scale that is the only thing
+        // that says whose it is.
         ctx.fillStyle =
           unit.role === 'tower'
             ? TOWER_COLOURS[unit.side]
             : unit.role === 'ship'
-              ? '#b27f59'
+              ? OWNER_TINT_CSS[unit.side]
               : SIDE_COLOURS[unit.side];
         ctx.beginPath();
         if (solid) {

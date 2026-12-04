@@ -219,30 +219,47 @@ export function dockSeaSpot(state: ChessState, ctx: ChessCtx, cell: number): num
 }
 
 /**
- * Coastal cells a dock may be built on: dry land with open water beside it, empty, no
- * structure, no lava, and no second pier sharing that water.
+ * Coastal cells the king may dig a dock into: its own neighbours, dry, with open water
+ * beside them, empty, no lava, and no second pier sharing that water.
  *
- * Unlike a tower or a base, a dock is not tied to the king: a harbour is useless if it
- * has to be dug next to a king standing inland. The coast is the whole rule.
+ * A dock used to go anywhere on the coast; now the king has to stand beside the berth it
+ * is building, the same rule towers and rocket bases already follow.
  */
 export function dockSpots(state: ChessState, ctx: ChessCtx): number[] {
+  const king = state.pieces.find((p) => p.side === state.turn && p.kind === 'king');
+  if (!king) return [];
   const taken = new Set(state.pieces.map((piece) => piece.cell));
-  const out: number[] = [];
-  for (let cell = 0; cell < ctx.cellCount; cell++) {
-    if (!isCoastal(cell, state, ctx)) continue;
-    if (taken.has(cell)) continue;
-    if (state.lava[String(cell)] !== undefined) continue;
+  return neighbours(king.cell, ctx).filter((cell) => {
+    if (!isCoastal(cell, state, ctx)) return false;
+    if (taken.has(cell)) return false;
+    if (state.lava[String(cell)] !== undefined) return false;
     if (
       state.towers[String(cell)] !== undefined ||
       state.rockets[String(cell)] !== undefined ||
       state.docks[String(cell)] !== undefined
     )
-      continue;
+      return false;
     // No open water left beside it: a pier there would stand on dry land.
-    if (dockSeaSpot(state, ctx, cell) === null) continue;
-    out.push(cell);
+    return dockSeaSpot(state, ctx, cell) !== null;
+  });
+}
+
+/**
+ * Water a ship may be launched into: the berth beside one of the side's own docks, or the
+ * water next to that berth when the berth itself is taken. No dock, no ship.
+ */
+export function shipSpots(state: ChessState, ctx: ChessCtx): number[] {
+  const taken = new Set(state.ships.map((ship) => ship.cell));
+  const out = new Set<number>();
+  for (const dock of Object.values(state.docks)) {
+    if (dock.side !== state.turn) continue;
+    for (const cell of [dock.sea, ...neighbours(dock.sea, ctx)]) {
+      if (taken.has(cell)) continue;
+      if (!isWater(cell, state, ctx)) continue;
+      out.add(cell);
+    }
   }
-  return out;
+  return [...out].sort((a, b) => a - b);
 }
 
 /**

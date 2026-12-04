@@ -134,6 +134,7 @@ export type ChessEvent =
     }
   | { readonly t: 'towerTaken'; readonly cell: number; readonly side: Side }
   | { readonly t: 'dockBuilt'; readonly cell: number; readonly side: Side; readonly cost: number }
+  | { readonly t: 'shipBuilt'; readonly cell: number; readonly side: Side; readonly cost: number }
   | { readonly t: 'dockTaken'; readonly cell: number; readonly side: Side }
   | { readonly t: 'sailed'; readonly ship: number; readonly from: number; readonly to: number }
   | {
@@ -212,6 +213,7 @@ export type ChessErrorCode =
   // A dock needs the sea beside it; this cell has none.
   | 'not_coastal'
   | 'no_ship'
+  | 'no_dock'
   | 'not_water'
   | 'over'
   | 'no_piece'

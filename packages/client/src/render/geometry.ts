@@ -51,6 +51,16 @@ export function buildingTint(side: number, strength = 0.6): Rgb255 {
 export const MODEL_TINT_STRENGTH = 0.25;
 
 /**
+ * A ship is painted in its side's colour, not merely leaning towards it.
+ *
+ * The castles are hand-made models whose palette is the point, so they get a 25 % lean.
+ * A ship at sea is a unit in a war game: the player has to see whose it is at a glance,
+ * and at cell scale the only thing big enough to read is the hull and the sails. 0.7
+ * keeps the shading and the deck detail while the timber turns amber or blue.
+ */
+export const SHIP_TINT_STRENGTH = 0.7;
+
+/**
  * Which side owns a cell. Single-player: everything is side A. The preview flag
  * splits the existing claims by index parity, which is the only way to see both
  * castle designs on one map before a second player exists — it is a review

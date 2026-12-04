@@ -40,6 +40,7 @@ import {
   buildBuildings,
   buildingTint,
   MODEL_TINT_STRENGTH,
+  SHIP_TINT_STRENGTH,
   ownerTint,
   buildTerrain,
   depthTextureData,
@@ -1157,7 +1158,10 @@ export class Scene3D implements View {
       const dock = first.role === 'dock' ? this.dockGeometry : null;
       const ship = first.role === 'ship' ? this.shipGeometry : null;
       const model = castle ?? rocket ?? dock ?? ship;
-      const tint = model ? buildingTint(first.side, MODEL_TINT_STRENGTH) : null;
+      // A ship wears its side's colour outright; a building only leans towards it.
+      const tint = model
+        ? buildingTint(first.side, first.role === 'ship' ? SHIP_TINT_STRENGTH : MODEL_TINT_STRENGTH)
+        : null;
       const material = new THREE.MeshLambertMaterial({
         // A tinted model keeps its own palette: only a light lean towards the
         // owner's colour, the same rule the buildings follow.

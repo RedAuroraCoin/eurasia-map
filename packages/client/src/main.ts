@@ -43,6 +43,7 @@ import {
   legalTargets,
   recruitSpots,
   rocketCells,
+  shipSpots,
   type ChessErrorCode,
   type ChessState,
 } from '@eurasia/shared';
@@ -407,6 +408,10 @@ function describeError(code: string): string {
       return t.messages.notAdjacent;
     case 'not_coastal':
       return t.chess.noDockSpot;
+    case 'no_dock':
+      return t.chess.noDockToLaunch;
+    case 'not_water':
+      return t.chess.launchInWater;
     case 'king_unplaced':
       return t.messages.needKing;
     case 'king_cell':
@@ -804,13 +809,8 @@ function applyChess(result: ReturnType<typeof chessReduce>, cost = BALANCE.chess
     if (event.t === 'built') app.setMessage(t.chess.built, 'good');
     if (event.t === 'recruited') app.setMessage(t.chess.recruited, 'good');
     if (event.t === 'rocketBuilt') app.setMessage(t.chess.rocketBuilt, 'good');
-    if (event.t === 'dockBuilt')
-      app.setMessage(
-        event.cost === BALANCE.chess.shipCost && event.cost === 0
-          ? t.chess.shipBuilt
-          : t.chess.dockBuilt,
-        'good',
-      );
+    if (event.t === 'dockBuilt') app.setMessage(t.chess.dockBuilt, 'good');
+    if (event.t === 'shipBuilt') app.setMessage(t.chess.shipBuilt, 'good');
     if (event.t === 'dockTaken') app.setMessage(t.chess.dockTaken, 'info');
     if (event.t === 'sailed') app.setMessage(t.chess.sailed, 'info');
     if (event.t === 'cannon') {
@@ -986,6 +986,13 @@ function refreshHints(): void {
 
   if (chessAction === 'rocket') {
     hints = buildSpots(chess, chessCtx()).map((cell) => ({ cell, kind: 'build' as const }));
+    view.setHints(hints);
+    return;
+  }
+
+  if (chessAction === 'ship') {
+    // Launched from a dock: the water beside it, not any coast.
+    hints = shipSpots(chess, chessCtx()).map((cell: number) => ({ cell, kind: 'build' as const }));
     view.setHints(hints);
     return;
   }
@@ -1195,6 +1202,7 @@ function chessClick(cell: number): void {
   }
 
   if (chessAction === 'ship') {
+    // The clicked cell is the water the ship is launched into, beside a dock.
     applyChess(
       chessReduce(chess, { k: 'build', cell, kind: 'ship' }, chessCtx()),
       BALANCE.chess.shipCost,

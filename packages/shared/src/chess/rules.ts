@@ -10,6 +10,7 @@ import {
   recruitSpots,
   rocketCells,
   sailTargets,
+  shipSpots,
   spotOf,
 } from './moves';
 import type { MapSize } from '../map/types';
@@ -584,12 +585,27 @@ export function chessReduce(
   if (cmd.k === 'build') {
     const kind = cmd.kind ?? 'tower';
 
-    if (kind === 'dock' || kind === 'ship') {
-      // A ship is moored where a pier would be, and for now it is free: the model is on
-      // trial and nothing sails yet.
-      const cost = kind === 'ship' ? BALANCE.chess.shipCost : BALANCE.chess.dockCost;
+    if (kind === 'ship') {
+      // A ship is launched from a dock, into the water beside it. No dock, no ship.
+      const cost = BALANCE.chess.shipCost;
       if (state.coins[state.turn] < cost) return reject(state, 'no_coins');
-      // The coast is the rule: a dock anywhere the sea touches dry ground.
+      const spots = shipSpots(state, ctx);
+      if (spots.length === 0) return reject(state, 'no_dock');
+      if (!spots.includes(cmd.cell)) return reject(state, 'not_water');
+
+      const coins: [number, number] = [state.coins[0], state.coins[1]];
+      coins[state.turn] -= cost;
+      const id = state.ships.reduce((max, ship) => Math.max(max, ship.id), 0) + 1;
+      const ships = [...state.ships, { id, side: state.turn, cell: cmd.cell }];
+      events.push({ t: 'shipBuilt', cell: cmd.cell, side: state.turn, cost });
+      const next = endTurn({ ...state, ships, coins }, ctx, events, null);
+      return { ok: true, state: next, events };
+    }
+
+    if (kind === 'dock') {
+      const cost = BALANCE.chess.dockCost;
+      if (state.coins[state.turn] < cost) return reject(state, 'no_coins');
+      // The king has to stand on the coast it is building on.
       if (!dockSpots(state, ctx).includes(cmd.cell)) return reject(state, 'not_coastal');
       const coins: [number, number] = [state.coins[0], state.coins[1]];
       coins[state.turn] -= cost;
@@ -597,15 +613,6 @@ export function chessReduce(
       // picture and the rules have to agree on which cell that is.
       const sea = dockSeaSpot(state, ctx, cmd.cell);
       if (sea === null) return reject(state, 'not_coastal');
-      if (kind === 'ship') {
-        // A ship is not a building: it floats on the water cell beside the shore and
-        // sails from there. The land cell is only where it was launched.
-        const id = state.ships.reduce((max, ship) => Math.max(max, ship.id), 0) + 1;
-        const ships = [...state.ships, { id, side: state.turn, cell: sea }];
-        events.push({ t: 'dockBuilt', cell: cmd.cell, side: state.turn, cost });
-        const next = endTurn({ ...state, ships, coins }, ctx, events, null);
-        return { ok: true, state: next, events };
-      }
       const built: Dock = { side: state.turn, sea, kind: 'dock' };
       const docks: Record<string, Dock> = { ...state.docks, [String(cmd.cell)]: built };
       events.push({ t: 'dockBuilt', cell: cmd.cell, side: state.turn, cost });
