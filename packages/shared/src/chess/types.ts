@@ -36,6 +36,12 @@ export interface Piece {
   readonly moved: boolean;
 }
 
+/** A pier: the land cell is the key, and `sea` is the water it reaches into. */
+export interface Dock {
+  readonly side: Side;
+  readonly sea: number;
+}
+
 export interface ChessState {
   readonly v: number;
   readonly seed: number;
@@ -51,10 +57,10 @@ export interface ChessState {
   /** Rocket bases: cell index -> owner. They block like towers and can be taken. */
   readonly rockets: Readonly<Record<string, Side>>;
   /**
-   * Docks: coastal cells only, and the first thing the rising sea takes. Stored the
-   * same way as towers — cell -> owner — because that is all a dock is.
+   * Docks, keyed by the land cell. A pier is two cells wide: the land half, and the
+   * water cell it reaches into, so the model can stand across the shoreline.
    */
-  readonly docks: Readonly<Record<string, Side>>;
+  readonly docks: Readonly<Record<string, Dock>>;
   /**
    * Live volcanoes: cell index -> the round it appeared. The stage is derived —
    * `round - spawned` — so a save needs no extra bookkeeping and a replay is exact.

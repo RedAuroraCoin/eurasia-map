@@ -38,11 +38,14 @@ export const SIDE_MODEL_URLS: readonly [string, string] = [
 export const DOCK_MODEL_URL = 'models/dock.glb';
 
 /**
- * A dock is wide and low: the pack models it as a pier three cells long, and the unit
- * box would flatten it into a coaster. This scale keeps the deck readable and lets the
- * jetty overhang its cell by a fifth, which is what a pier should do.
+ * A pier spans two cells — the land half and the water half — so its long axis is
+ * fitted to 1.9 cells: the two centres are one cell apart, and the model has to cover
+ * both halves without spilling into a third.
  */
-export const DOCK_SCALE = 1.2;
+export const DOCK_LENGTH = 1.9;
+
+/** Where the deck sits in the model's own height: the pilings below, the buildings above. */
+export const DOCK_DECK_FRACTION = 0.42;
 
 /** Used for meshes that carry no material colour of their own. */
 const DEFAULT_HEX = '#cfc7b4';
@@ -169,7 +172,7 @@ export function normalizeDock(geometry: THREE.BufferGeometry): THREE.BufferGeome
   const size = new THREE.Vector3();
   box.getSize(size);
   const widest = Math.max(size.x, size.z);
-  const scale = widest > 1e-6 ? DOCK_SCALE / widest : 1;
+  const scale = widest > 1e-6 ? DOCK_LENGTH / widest : 1;
   const center = new THREE.Vector3();
   box.getCenter(center);
   geometry.translate(-center.x, -box.min.y, -center.z);

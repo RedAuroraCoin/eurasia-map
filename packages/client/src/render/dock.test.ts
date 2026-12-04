@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { describe, expect, it } from 'vitest';
-import { DOCK_SCALE, mergeObject, normalizeDock } from './model';
+import { DOCK_DECK_FRACTION, DOCK_LENGTH, mergeObject, normalizeDock } from './model';
 
 /**
  * The Quaternius port (`Port_FirstAge_Level1`), measured: it has to arrive as one
@@ -38,14 +38,14 @@ describe('the dock model', () => {
     const box = dock.boundingBox as THREE.Box3;
     const width = box.max.x - box.min.x;
     const depth = box.max.z - box.min.z;
-    const height = box.max.y - box.min.y;
 
-    // A harbour has a warehouse on it, so it is taller than a bare pier — but it must
-    // stay wider than it is tall, and inside one cell of height.
-    expect(height).toBeLessThan(Math.max(width, depth));
-    expect(height).toBeLessThan(1);
-    // It may overhang its cell a little, and no more than that.
-    expect(Math.max(width, depth)).toBeCloseTo(DOCK_SCALE, 2);
+    // Two cells: the long axis covers the land half and the water half.
+    expect(Math.max(width, depth)).toBeCloseTo(DOCK_LENGTH, 2);
+    expect(Math.min(width, depth)).toBeGreaterThan(0.6);
+    // The deck sits at the model's deck line, which is what the scene puts on the
+    // waterline — so it has to be a real fraction of the height, not the top.
+    expect(DOCK_DECK_FRACTION).toBeGreaterThan(0.25);
+    expect(DOCK_DECK_FRACTION).toBeLessThan(0.6);
     expect(box.min.y).toBeCloseTo(0, 3);
   });
 });

@@ -92,7 +92,7 @@ export function legalTargets(state: ChessState, piece: Piece, ctx: ChessCtx): nu
 
   const structureOwner = (cell: number): Side | null => {
     const side =
-      state.towers[String(cell)] ?? state.rockets[String(cell)] ?? state.docks[String(cell)];
+      state.towers[String(cell)] ?? state.rockets[String(cell)] ?? state.docks[String(cell)]?.side;
     return side === undefined ? null : (side as Side);
   };
 
@@ -190,8 +190,37 @@ export function buildSpots(state: ChessState, ctx: ChessCtx): number[] {
 }
 
 /**
- * Coastal cells a dock may be built on: dry land with the sea beside it, empty, no
- * structure, no lava.
+ * The water cell a new pier at `cell` would reach into, or null when there is none.
+ *
+ * A pier is two cells: the land it is built from and the water it stands in. A straight
+ * pier beats a diagonal one, so orthogonal water is preferred; among those, the cell
+ * with the most water around it wins — open sea rather than a puddle in a lagoon — and
+ * the lowest index breaks the tie, so the same board always builds the same pier.
+ */
+export function dockSeaSpot(state: ChessState, ctx: ChessCtx, cell: number): number | null {
+  const used = new Set(Object.values(state.docks).map((dock) => dock.sea));
+  const { row, col } = spotOf(cell, ctx.cols);
+  let best: number | null = null;
+  let bestScore = -1;
+  for (const next of neighbours(cell, ctx)) {
+    if (!isWater(next, state, ctx)) continue;
+    if (used.has(next)) continue;
+    const spot = spotOf(next, ctx.cols);
+    // Straight out of the shore reads as a pier; a diagonal one reads as a mistake.
+    const straight = spot.row === row || spot.col === col ? 10 : 0;
+    const score =
+      straight + neighbours(next, ctx).filter((around) => isWater(around, state, ctx)).length;
+    if (score > bestScore || (score === bestScore && (best === null || next < best))) {
+      best = next;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+/**
+ * Coastal cells a dock may be built on: dry land with open water beside it, empty, no
+ * structure, no lava, and no second pier sharing that water.
  *
  * Unlike a tower or a base, a dock is not tied to the king: a harbour is useless if it
  * has to be dug next to a king standing inland. The coast is the whole rule.
@@ -209,6 +238,8 @@ export function dockSpots(state: ChessState, ctx: ChessCtx): number[] {
       state.docks[String(cell)] !== undefined
     )
       continue;
+    // No open water left beside it: a pier there would stand on dry land.
+    if (dockSeaSpot(state, ctx, cell) === null) continue;
     out.push(cell);
   }
   return out;

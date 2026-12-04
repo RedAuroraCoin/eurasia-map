@@ -729,13 +729,13 @@ describe('single-player shell', () => {
     // The coast: built, paid for, and saved.
     const good = cellCentre(map.cols, map.rows, coast);
     clickCell(good.x, good.y);
-    expect(getChess()?.docks[String(coast)]).toBe(0);
+    expect(getChess()?.docks[String(coast)]?.side).toBe(0);
     expect(getChess()?.coins[0]).toBe(2000 - BALANCE.chess.dockCost);
 
     const saved = JSON.parse(localStorage.getItem('eurasia.chess') ?? '{}') as {
-      state?: { docks?: Record<string, number> };
+      state?: { docks?: Record<string, { side: number; sea: number }> };
     };
-    expect(saved.state?.docks?.[String(coast)]).toBe(0);
+    expect(saved.state?.docks?.[String(coast)]?.side).toBe(0);
   });
 
   it('paints a burning cell as lava, under the cone that caused it', async () => {

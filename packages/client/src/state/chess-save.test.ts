@@ -75,7 +75,55 @@ describe('a game belongs to its board', () => {
   });
 });
 
-describe('saving the chess game', () => {
+describe('the dock in a save', () => {
+  /** A coastal land cell and one of its water neighbours, from the real map. */
+  const coast = ((): { land: number; sea: number } => {
+    for (let cell = 0; cell < map.mask.length; cell++) {
+      if (map.mask[cell] !== '#') continue;
+      const row = Math.floor(cell / map.cols);
+      const col = cell % map.cols;
+      for (const [dr, dc] of [
+        [0, 1],
+        [0, -1],
+        [1, 0],
+        [-1, 0],
+      ] as const) {
+        const r = row + dr;
+        const c = col + dc;
+        if (r < 0 || c < 0 || r >= map.rows || c >= map.cols) continue;
+        const next = r * map.cols + c;
+        if (map.mask[next] !== '#') return { land: cell, sea: next };
+      }
+    }
+    throw new Error('the map has no coast');
+  })();
+
+  it('keeps both cells of a pier', () => {
+    const game = fresh();
+    const raw = JSON.parse(JSON.stringify(game)) as Record<string, unknown>;
+    raw.docks = { [String(coast.land)]: { side: 0, sea: coast.sea } };
+    const parsed = parseChess(raw, ctx);
+    expect(parsed?.docks[String(coast.land)]).toEqual({ side: 0, sea: coast.sea });
+  });
+
+  it('widens a 0.1.4 dock, which had one cell and a bare owner', () => {
+    const game = fresh();
+    const raw = JSON.parse(JSON.stringify(game)) as Record<string, unknown>;
+    raw.docks = { [String(coast.land)]: 1 };
+    const parsed = parseChess(raw, ctx);
+    expect(parsed?.docks[String(coast.land)]?.side).toBe(1);
+    expect(parsed?.docks[String(coast.land)]?.sea).toBeGreaterThanOrEqual(0);
+  });
+
+  it('refuses a pier that stands on its own land cell', () => {
+    const game = fresh();
+    const raw = JSON.parse(JSON.stringify(game)) as Record<string, unknown>;
+    raw.docks = { [String(coast.land)]: { side: 0, sea: coast.land } };
+    expect(parseChess(raw, ctx)).toBeNull();
+  });
+});
+
+describe('the chess save', () => {
   it('round-trips a game in progress', () => {
     const storage = new MemoryStorage();
     const state = playedGame();

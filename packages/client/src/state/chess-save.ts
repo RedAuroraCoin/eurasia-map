@@ -3,6 +3,7 @@ import {
   seaLevelForRound,
   type ChessCtx,
   type ChessState,
+  type Dock,
   type Piece,
   type PieceKind,
   type RegionId,
@@ -80,6 +81,27 @@ function cellRoundMap(value: unknown, ctx: ChessCtx): Record<string, number> | n
   return out;
 }
 
+/**
+ * The water next to a land cell, for the saves written before a pier had two cells.
+ * The first neighbour that is not dry land wins; the exact choice does not matter,
+ * because those saves are from the one release that drew the dock on a single cell.
+ */
+function seaNeighbour(cell: number, ctx: ChessCtx, seaLevel: number): number | null {
+  const row = Math.floor(cell / ctx.cols);
+  const col = cell % ctx.cols;
+  for (let dr = -1; dr <= 1; dr++) {
+    for (let dc = -1; dc <= 1; dc++) {
+      if (dr === 0 && dc === 0) continue;
+      const r = row + dr;
+      const c = col + dc;
+      if (r < 0 || c < 0 || r >= ctx.rows || c >= ctx.cols) continue;
+      const next = r * ctx.cols + c;
+      if (!ctx.isLand(next) || (ctx.elev[next] ?? 0) < seaLevel) return next;
+    }
+  }
+  return null;
+}
+
 /** Validates a saved game against the live board, or says why it cannot load. */
 export function parseChess(raw: unknown, ctx: ChessCtx): ChessState | null {
   if (!isRecord(raw)) return null;
@@ -148,15 +170,28 @@ export function parseChess(raw: unknown, ctx: ChessCtx): ChessState | null {
     }
   }
 
-  // Docks arrived in 0.1.4: an older file simply had none.
-  const dockMap: Record<string, Side> = {};
+  // Docks arrived in 0.1.4: an older file simply had none. 0.1.4 wrote the owner as a
+  // bare number and had no water cell, so those are widened here.
+  const dockMap: Record<string, Dock> = {};
   if (docks !== undefined) {
     if (!isRecord(docks)) return null;
     for (const [key, value] of Object.entries(docks)) {
       const cell = Number(key);
       if (!Number.isInteger(cell) || cell < 0 || cell >= ctx.cellCount) return null;
-      if (!ctx.isLand(cell) || !isSide(value)) return null;
-      dockMap[key] = value;
+      if (!ctx.isLand(cell)) return null;
+
+      if (isSide(value)) {
+        const sea = seaNeighbour(cell, ctx, seaLevelForRound(round, ctx));
+        if (sea === null) return null;
+        dockMap[key] = { side: value, sea };
+        continue;
+      }
+      if (!isRecord(value)) return null;
+      const { side, sea } = value;
+      if (!isSide(side)) return null;
+      if (!isNumber(sea) || !Number.isInteger(sea) || sea < 0 || sea >= ctx.cellCount) return null;
+      if (sea === cell) return null;
+      dockMap[key] = { side, sea };
     }
   }
 

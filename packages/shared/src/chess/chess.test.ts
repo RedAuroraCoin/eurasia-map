@@ -715,12 +715,36 @@ describe('docks', () => {
     const coast = chessReduce(game, { k: 'build', cell: at(3, 6), kind: 'dock' }, ctxSea());
     expect(coast.ok).toBe(true);
     if (!coast.ok) return;
-    expect(coast.state.docks[String(at(3, 6))]).toBe(0);
+    // Two cells: the land it is built from, and the water it reaches into.
+    expect(coast.state.docks[String(at(3, 6))]).toEqual({ side: 0, sea: at(3, 7) });
     expect(coast.state.coins[0]).toBe(1000 - BALANCE.chess.dockCost);
     expect(coast.events.find((event) => event.t === 'dockBuilt')).toMatchObject({
       cell: at(3, 6),
       cost: 700,
     });
+  });
+
+  it('reaches straight out and never shares its water', () => {
+    const ctx = ctxSea();
+    const first = chessReduce(
+      state(kings(), { coins: [5000, 0], turn: 0 }),
+      { k: 'build', cell: at(3, 6), kind: 'dock' },
+      ctx,
+    );
+    expect(first.ok).toBe(true);
+    if (!first.ok) return;
+    // The water beside it is column 7, straight east — not a diagonal puddle.
+    expect(first.state.docks[String(at(3, 6))]?.sea).toBe(at(3, 7));
+
+    // The next cell down cannot take the same water: it takes its own.
+    const second = chessReduce(
+      { ...first.state, turn: 0, coins: [5000, 0] },
+      { k: 'build', cell: at(4, 6), kind: 'dock' },
+      ctx,
+    );
+    expect(second.ok).toBe(true);
+    if (!second.ok) return;
+    expect(second.state.docks[String(at(4, 6))]?.sea).toBe(at(4, 7));
   });
 
   it('is out of reach without the coins', () => {
@@ -746,10 +770,16 @@ describe('docks', () => {
 
   it('blocks a piece and can be taken by the other side', () => {
     const rook = piece(5, 0, 'rook', at(3, 5));
-    const own = state([...kings(), rook], { docks: { [String(at(3, 6))]: 0 }, turn: 0 });
+    const own = state([...kings(), rook], {
+      docks: { [String(at(3, 6))]: { side: 0, sea: at(3, 7) } },
+      turn: 0,
+    });
     expect(legalTargets(own, rook, ctxSea())).not.toContain(at(3, 6));
 
-    const enemy = state([...kings(), rook], { docks: { [String(at(3, 6))]: 1 }, turn: 0 });
+    const enemy = state([...kings(), rook], {
+      docks: { [String(at(3, 6))]: { side: 1, sea: at(3, 7) } },
+      turn: 0,
+    });
     expect(legalTargets(enemy, rook, ctxSea())).toContain(at(3, 6));
 
     const out = chessReduce(enemy, { k: 'move', piece: 5, to: at(3, 6) }, ctxSea());
@@ -764,7 +794,7 @@ describe('docks', () => {
     // above 100 m, and both kings are dry.
     const ctx = ctxSea((cell) => (cell === at(3, 6) ? 100 : 5000));
     const game = state(kings(), {
-      docks: { [String(at(3, 6))]: 0 },
+      docks: { [String(at(3, 6))]: { side: 0, sea: at(3, 7) } },
       round: 99,
       turn: 1,
       seaLevel: seaLevelForRound(99, ctx),
@@ -784,7 +814,7 @@ describe('docks', () => {
     const game = state(kings(), {
       coins: [2000, 0],
       turn: 0,
-      docks: { [String(at(3, 6))]: 1 },
+      docks: { [String(at(3, 6))]: { side: 1, sea: at(3, 7) } },
       rockets: { [String(at(3, 4))]: 0 },
       round: 5,
     });

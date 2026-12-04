@@ -2,6 +2,7 @@ import { BALANCE } from '../balance';
 import { hash01, hashString } from '../rng';
 import {
   buildSpots,
+  dockSeaSpot,
   dockSpots,
   legalTargets,
   neighbours,
@@ -16,6 +17,7 @@ import type {
   ChessErrorCode,
   ChessEvent,
   ChessState,
+  Dock,
   Piece,
   PieceKind,
   Side,
@@ -292,9 +294,9 @@ function endTurn(
     if (ground(Number(cell)) >= seaLevel) rockets[cell] = side;
   }
   // A dock is the first thing the tide takes: it stands on the very edge of the water.
-  const docks: Record<string, Side> = {};
-  for (const [cell, side] of Object.entries(state.docks)) {
-    if (ground(Number(cell)) >= seaLevel) docks[cell] = side;
+  const docks: Record<string, Dock> = {};
+  for (const [cell, dock] of Object.entries(state.docks)) {
+    if (ground(Number(cell)) >= seaLevel) docks[cell] = dock;
   }
 
   // --- volcanoes -----------------------------------------------------------
@@ -542,10 +544,10 @@ export function chessReduce(
       events.push({ t: 'rocketTaken', cell: cmd.to, side: rocketSide });
     }
     const docks = { ...state.docks };
-    const dockSide = state.docks[String(cmd.to)];
-    if (dockSide !== undefined) {
+    const dock = state.docks[String(cmd.to)];
+    if (dock !== undefined) {
       delete docks[String(cmd.to)];
-      events.push({ t: 'dockTaken', cell: cmd.to, side: dockSide });
+      events.push({ t: 'dockTaken', cell: cmd.to, side: dock.side });
     }
 
     events.push({ t: 'moved', piece: piece.id, from: piece.cell, to: cmd.to });
@@ -579,7 +581,11 @@ export function chessReduce(
       if (!dockSpots(state, ctx).includes(cmd.cell)) return reject(state, 'not_coastal');
       const coins: [number, number] = [state.coins[0], state.coins[1]];
       coins[state.turn] -= cost;
-      const docks = { ...state.docks, [String(cmd.cell)]: state.turn };
+      // The pier reaches into the open water beside it, chosen once and stored: the
+      // picture and the rules have to agree on which cell that is.
+      const sea = dockSeaSpot(state, ctx, cmd.cell);
+      if (sea === null) return reject(state, 'not_coastal');
+      const docks = { ...state.docks, [String(cmd.cell)]: { side: state.turn, sea } };
       events.push({ t: 'dockBuilt', cell: cmd.cell, side: state.turn, cost });
       const next = endTurn({ ...state, docks, coins }, ctx, events, null);
       return { ok: true, state: next, events };
@@ -785,10 +791,10 @@ function structuresInZone(
     const ring = ringOf(target);
     if (ring <= 1) out.push({ cell: target, kind: 'rocket', ring, side });
   }
-  for (const [key, side] of Object.entries(state.docks)) {
+  for (const [key, dock] of Object.entries(state.docks)) {
     const target = Number(key);
     const ring = ringOf(target);
-    if (ring <= 1) out.push({ cell: target, kind: 'dock', ring, side });
+    if (ring <= 1) out.push({ cell: target, kind: 'dock', ring, side: dock.side });
   }
   return out;
 }

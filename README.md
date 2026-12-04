@@ -15,6 +15,9 @@ data: Natural Earth coastlines and ETOPO 2022 elevations.
 `models/dock.glb` is `Port_FirstAge_Level1` from the Quaternius Ultimate Fantasy RTS pack
 (CC0).
 
+A dock is two cells — the shore and the water it reaches into — and the port model lies
+across the shoreline.
+
 Chess is played on the 1600-cell board of whichever map is chosen. Volcanoes open on
 random dry cells from round 3, warning yellow then orange then red before they take
 whatever stands on them. An eruption leaves lava on the eight neighbours: orange cells

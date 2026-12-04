@@ -14,7 +14,13 @@ import {
 import { createCastleGeometry, towerFromCastle } from './castle';
 import { createKingGeometry } from './king';
 import { createStormLook, type StormLook } from './storm-look';
-import { DOCK_MODEL_URL, loadRawModel, loadSideModels, normalizeDock } from './model';
+import {
+  DOCK_DECK_FRACTION,
+  DOCK_MODEL_URL,
+  loadRawModel,
+  loadSideModels,
+  normalizeDock,
+} from './model';
 import { createRocketGeometry } from './rocket';
 import { FIRE_PARTS, HALO_OUTER, firePartY } from './fire';
 import { blastFrame } from './blast';
@@ -321,6 +327,8 @@ export class Scene3D implements View {
       // Footprint, not height: a pier fitted to a building's unit box stands up like
       // a fence post, and a dock is the one thing here that must lie low.
       this.dockGeometry = normalizeDock(geometry);
+      this.dockGeometry.computeBoundingBox();
+      this.dockHeight = this.dockGeometry.boundingBox?.max.y ?? 0;
       if (this.lastUnits.some((unit) => unit.role === 'dock')) this.setUnits(this.lastUnits);
     });
   }
@@ -418,6 +426,8 @@ export class Scene3D implements View {
   /** The Quaternius harbour, once it has arrived. Null keeps the procedural deck. */
   private dockGeometry: THREE.BufferGeometry | null = null;
   private dockRequested = false;
+  /** The loaded model's height, so the deck can be put on the waterline. */
+  private dockHeight = 0;
   /** The rocket base is built in code, one geometry per side, cached. */
   private rocketGeometries: [THREE.BufferGeometry | null, THREE.BufferGeometry | null] = [
     null,
@@ -1126,6 +1136,24 @@ export class Scene3D implements View {
       );
       mesh.castShadow = this.quality === 'high';
       list.forEach((unit, index) => {
+        // A pier lies across the shoreline: half on the land cell, half over the water
+        // cell it reaches into. Its base sits on the waterline, not on the land, or the
+        // land half climbs the bank and the sea half hangs in the air.
+        if (unit.role === 'dock' && unit.sea !== undefined) {
+          const land = cellToWorld(this.map, unit.cell);
+          const sea = cellToWorld(this.map, unit.sea);
+          const angle = Math.atan2(-(sea.z - land.z), sea.x - land.x);
+          const height = this.dockHeight || 1;
+          matrix.makeRotationY(angle);
+          matrix.setPosition(
+            (land.x + sea.x) / 2,
+            this.seaSurface() - height * DOCK_DECK_FRACTION,
+            (land.z + sea.z) / 2,
+          );
+          mesh.setMatrixAt(index, matrix);
+          return;
+        }
+
         const { x, z } = cellToWorld(this.map, unit.cell);
         const ground = elevationToHeight(this.map.elev[unit.cell] ?? 0, this.relief);
         const inside = unit.role !== 'tower' && towers.has(unit.cell);

@@ -692,8 +692,15 @@ const unitsOf = (game: ChessState): UnitInstance[] => {
   Object.entries(game.rockets).forEach(([cell, side], index) => {
     out.push({ id: 20_000 + index, role: 'rocket', side, cell: Number(cell) });
   });
-  Object.entries(game.docks).forEach(([cell, side], index) => {
-    out.push({ id: 30_000 + index, role: 'dock', side, cell: Number(cell) });
+  Object.entries(game.docks).forEach(([cell, dock], index) => {
+    // A pier is two cells: the land it is built from, and the water it stands in.
+    out.push({
+      id: 30_000 + index,
+      role: 'dock',
+      side: dock.side,
+      cell: Number(cell),
+      sea: dock.sea,
+    });
   });
   return out;
 };

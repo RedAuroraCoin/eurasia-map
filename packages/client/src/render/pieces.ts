@@ -21,6 +21,8 @@ export interface UnitInstance {
   readonly role: UnitRole;
   readonly side: 0 | 1;
   readonly cell: number;
+  /** A dock only: the water cell its pier reaches into. */
+  readonly sea?: number;
 }
 
 type Profile = readonly (readonly [number, number])[];

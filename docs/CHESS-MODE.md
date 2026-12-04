@@ -192,8 +192,15 @@ appears under a flow that is already there.
 ## Docks
 
 A dock is the only thing that is not built next to the king. It costs **700** and it may
-go on **any dry cell with the sea beside it** — a harbour that had to be dug inland would
-not be a harbour, and a king boxed in by the coast has no other way to spend the money.
+go on **any dry cell with open water beside it** — a harbour that had to be dug inland
+would not be a harbour, and a king boxed in by the coast has no other way to spend the
+money.
+
+A pier is **two cells**: the land it is built from, and the water cell it reaches into.
+The water is picked when the dock is built — straight out of the shore first, then the
+cell with the most water around it — and stored, so the rules and the picture agree. Two
+piers never share the same water, and the model lies across the shoreline: the deck on
+the waterline, the warehouse on the land end.
 
 - it is a structure like a tower: it blocks a piece of its own side, an enemy can take it
   by landing on it, and a rocket inside the zone rolls for it by the same odds
