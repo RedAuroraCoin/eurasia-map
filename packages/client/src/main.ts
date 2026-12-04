@@ -1253,20 +1253,10 @@ function chessClick(cell: number): void {
   // The board is captured once: `chess` is a module-level let, and narrowing does not
   // survive into a callback.
   const board = chess;
-  const anyShip = board.ships.find((entry) => entry.cell === cell);
-  if (anyShip && anyShip.side !== board.turn) {
-    app.setMessage(t.chess.notYours, 'error');
-    return;
-  }
-  const myShip = anyShip;
-  if (myShip) {
-    shipSelected = shipSelected === myShip.id ? null : myShip.id;
-    chessSelected = null;
-    view.setSelected(shipSelected === null ? -1 : cell);
-    refreshHints();
-    return;
-  }
 
+  // A selected ship acts first: an enemy hull inside the guns is a target, not a piece
+  // that says "not yours". This is why the refusal below comes after it — clicking the
+  // enemy ship next door used to end the turn before the cannon was ever consulted.
   if (shipSelected !== null) {
     const ship = board.ships.find((entry) => entry.id === shipSelected);
     if (ship) {
@@ -1284,6 +1274,21 @@ function chessClick(cell: number): void {
     }
     shipSelected = null;
     refreshHints();
+  }
+
+  // With nothing selected, a ship under the pointer is either yours to pick up or the
+  // other side's, and the other side's only matters once it is in range.
+  const anyShip = board.ships.find((entry) => entry.cell === cell);
+  if (anyShip && anyShip.side !== board.turn) {
+    app.setMessage(t.chess.notYours, 'error');
+    return;
+  }
+  if (anyShip) {
+    shipSelected = shipSelected === anyShip.id ? null : anyShip.id;
+    chessSelected = null;
+    view.setSelected(shipSelected === null ? -1 : cell);
+    refreshHints();
+    return;
   }
 
   // Nothing selected and there is a base under the pointer: show what it can reach.

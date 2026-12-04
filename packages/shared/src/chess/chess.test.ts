@@ -953,6 +953,27 @@ describe('ships at sea', () => {
     if (!far.ok) expect(far.code).toBe('no_target');
   });
 
+  it('sinks another ship with one ball', () => {
+    const game = withShip(at(3, 6), {
+      ships: [
+        { id: 7, side: 0, cell: at(3, 6) },
+        { id: 8, side: 1, cell: at(3, 5) },
+      ],
+    });
+
+    // A hull one cell away is a target, like any enemy piece.
+    expect(cannonTargets(game, shipOf(game), ctxOpen())).toContain(at(3, 5));
+
+    const out = chessReduce(game, { k: 'cannon', ship: 7, cell: at(3, 5) }, ctxOpen());
+    expect(out.ok).toBe(true);
+    if (!out.ok) return;
+    expect(out.state.ships).toEqual([{ id: 7, side: 0, cell: at(3, 6) }]);
+    expect(out.events.find((event) => event.t === 'cannon')).toMatchObject({
+      cell: at(3, 5),
+      killed: { kind: 'ship', side: 1 },
+    });
+  });
+
   it('wins the game when the ball takes a king', () => {
     const king = piece(9, 1, 'king', at(3, 4));
     const game = withShip(at(3, 6), {
