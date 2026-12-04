@@ -27,13 +27,7 @@ import type { VolcanoCell } from './render/scene3d';
 import { backupSave, browserStorage, clearSave, loadSave, saveState } from './state/save';
 import { backupChessGame, clearChessGame, loadChessGame, saveChessGame } from './state/chess-save';
 import { advance, clockFor } from './state/clock';
-import {
-  loadSettings,
-  saveSettings,
-  speedMultiplier,
-  withRegion,
-  type Settings,
-} from './state/settings';
+import { loadSettings, saveSettings, withRegion, type Settings } from './state/settings';
 import { MultiplayerClient, createInvite, parseRoomFromUrl } from './multiplayer/client';
 import {
   buildSpots,
@@ -111,6 +105,13 @@ let selected = 0;
 let saveTimer = 0;
 
 /**
+ * The game is chess. A room link is the one thing that still runs the city: rooms were
+ * built around it, and they are the only caller of that engine. There is no switch in the
+ * panel any more — a mode toggle that only ever has one right answer is not a choice.
+ */
+let gameMode: 'chess' | 'build' = 'chess';
+
+/**
  * Multiplayer is opt-in through the URL: `?room=CODE`. When a room is present
  * the server owns the state — this module stops reducing, stops ticking and
  * stops saving, and only sends intents and draws what comes back.
@@ -155,43 +156,9 @@ const handlers: AppHandlers = {
     saveSettings(storage, settings);
     view.setQuality(resolveQuality(settings));
   },
-  onRelief: (relief) => {
-    settings = { ...settings, relief };
-    saveSettings(storage, settings);
-    view.setRelief(relief);
-    view.setState(active(), Date.now());
-    app.setSettings(settings, demo);
-  },
+
   onRegion: (region) => {
     switchRegion(region);
-  },
-  onGlow: (glow) => {
-    settings = { ...settings, glow };
-    saveSettings(storage, settings);
-    view.setGlow(glow);
-    app.setSettings(settings, demo);
-  },
-  onHurricanes: (hurricanes) => {
-    settings = { ...settings, hurricanes };
-    saveSettings(storage, settings);
-    app.setSettings(settings, demo);
-  },
-  onFlood: (flood) => {
-    settings = { ...settings, flood };
-    saveSettings(storage, settings);
-    app.setSettings(settings, demo);
-  },
-  onSpeed: (speed) => {
-    settings = { ...settings, speed };
-    saveSettings(storage, settings);
-    app.setSettings(settings, demo);
-  },
-  onMode: (mode) => {
-    settings = { ...settings, mode };
-    saveSettings(storage, settings);
-    app.setSettings(settings, demo);
-    if (mode === 'chess') startChess();
-    else leaveChess();
   },
   onBuild: () => {
     if (!chess) return;
@@ -268,12 +235,6 @@ const handlers: AppHandlers = {
     refreshRocketGlow();
     refreshHints();
   },
-  onSides: (both) => {
-    settings = { ...settings, sides: both ? 'both' : 'one' };
-    saveSettings(storage, settings);
-    view.setSidePreview(both);
-    app.setSettings(settings, demo);
-  },
   onInvite: () => {
     if (mp) return;
     if (!roomsAvailable) {
@@ -295,7 +256,7 @@ const handlers: AppHandlers = {
       app.setMessage(t.messages.roomSizeLocked, 'error');
       return;
     }
-    if (settings.mode === 'chess') {
+    if (gameMode === 'chess') {
       // Start over means a new game here, not the saved one.
       newChessGame();
       return;
@@ -314,17 +275,10 @@ app.mount(root);
  * exists. It changes nothing in the engine, the wallet or the save.
  * `?castles=both` forces it on for a shared link; the panel toggle persists.
  */
-const sidePreview =
-  settings.sides === 'both' || new URLSearchParams(location.search).get('castles') === 'both';
-const { view, mode } = createView(
-  app.canvas,
-  map,
-  settings.relief,
-  resolveQuality(settings),
-  sidePreview,
-);
+const sidePreview = new URLSearchParams(location.search).get('castles') === 'both';
+const { view, mode } = createView(app.canvas, map, true, resolveQuality(settings), sidePreview);
 if (mode === '2d') app.setMessage(t.messages.noWebgl, 'info');
-view.setGlow(settings.glow);
+view.setGlow(true);
 view.resize();
 
 // --------------------------------------------------------------------- state
@@ -344,7 +298,7 @@ const ctx = () => ({
   cellCount: map.rows * map.cols,
   cols: map.cols,
   elev: map.elev,
-  flood: settings.flood,
+  flood: true,
 });
 
 function nextSeed(): number {
@@ -473,7 +427,7 @@ function toggleCell(index: number, demolish = false): void {
 /** Credits income for the days that passed while the player was away. */
 function settle(): void {
   // Only the game on screen settles: chess keeps its own clock and its own state.
-  if (demo || mp || settings.mode === 'chess') return;
+  if (demo || mp || gameMode === 'chess') return;
   const result = reduce(state, { k: 'tick' }, ctx());
   if (result.state === state) return;
 
@@ -553,7 +507,7 @@ function switchRegion(region: RegionId): void {
   settings = withRegion(settings, region);
   saveSettings(storage, settings);
 
-  if (settings.mode === 'chess') {
+  if (gameMode === 'chess') {
     // The chess board is 800 cells in every region, so the size does not change —
     // only the terrain under it does. Force the reload.
     switchSize(CHESS_SIZE, false, true);
@@ -937,31 +891,10 @@ function startChess(): void {
   else if (saved.reason === 'stale') app.setMessage(t.chess.saveStale, 'info');
 }
 
-function leaveChess(): void {
-  chess = null;
-  chessSelected = null;
-  chessAction = 'none';
-  aimCell = null;
-  app.setChessMode(false);
-  app.setAction('none');
-  view.setUnits([]);
-  hints = [];
-  view.setHints([]);
-  zone = [];
-  view.setZone(null);
-  glowCells = [];
-  view.setRocketGlow(null);
-  clearInspect();
-  // Back to whatever map the building game was playing before chess.
-  if (map.land !== settings.size) switchSize(settings.size, false);
-  view.setState(state, clock());
-  updateStats();
-}
-
 /** Recomputes the move hints for whatever is selected right now. */
 function refreshHints(): void {
   if (chessAction !== 'fire') aimCell = null;
-  if (!chess || mp || settings.mode !== 'chess') {
+  if (!chess || mp || gameMode !== 'chess') {
     if (hints.length > 0) {
       hints = [];
       view.setHints([]);
@@ -1070,7 +1003,7 @@ function refreshHints(): void {
  */
 function previewZone(cell: number | null, fromInspect = false): void {
   const allowed = chessAction === 'fire' || (fromInspect && inspectBase !== null);
-  if (!chess || mp || settings.mode !== 'chess' || !allowed || cell === null) {
+  if (!chess || mp || gameMode !== 'chess' || !allowed || cell === null) {
     if (zone.length > 0) {
       zone = [];
       view.setZone(null);
@@ -1147,7 +1080,7 @@ function clearInspect(): void {
  */
 function refreshRocketGlow(): void {
   const lit =
-    chess && !mp && settings.mode === 'chess' && chessAction === 'fire'
+    chess && !mp && gameMode === 'chess' && chessAction === 'fire'
       ? rocketCells(chess, chess.turn)
       : [];
   glowCells = lit;
@@ -1335,7 +1268,7 @@ app.canvas.addEventListener('pointerup', (event) => {
   if (distance > 8 || elapsed > 700) return;
   app.canvas.focus({ preventScroll: true });
   const cell = view.pick(event.clientX, event.clientY);
-  if (settings.mode === 'chess') chessClick(cell);
+  if (gameMode === 'chess') chessClick(cell);
   else toggleCell(cell, event.shiftKey);
 });
 
@@ -1345,7 +1278,7 @@ app.canvas.addEventListener('pointermove', (event) => {
   view.setHovered(cell);
   // The blast area follows the pointer, which is how a player sees the 50/20 split
   // before spending 200 coins on a shot.
-  if (settings.mode === 'chess') {
+  if (gameMode === 'chess') {
     if (chessAction === 'fire') previewZone(cell < 0 ? null : cell);
     else if (inspectBase !== null) previewZone(cell < 0 ? null : cell, true);
   }
@@ -1378,7 +1311,7 @@ app.canvas.addEventListener('keydown', (event) => {
       event.preventDefault();
       // In chess the keyboard plays chess: Enter acts on the selected cell
       // instead of claiming a cell in the building game behind the board.
-      if (settings.mode === 'chess') chessClick(selected);
+      if (gameMode === 'chess') chessClick(selected);
       else toggleCell(selected, event.shiftKey);
       return;
     default:
@@ -1390,7 +1323,7 @@ app.canvas.addEventListener('keydown', (event) => {
   view.setSelected(selected);
   view.setHovered(-1);
   // The keyboard walks the aim around; the blast area follows it.
-  if (settings.mode === 'chess' && chessAction === 'fire') previewZone(selected);
+  if (gameMode === 'chess' && chessAction === 'fire') previewZone(selected);
 });
 
 const observer = new ResizeObserver(() => view.resize());
@@ -1457,7 +1390,7 @@ applyLighting();
 settle();
 // Only now is there a state to switch away from: starting chess earlier crashed
 // on a missing `state` and left the screen with nothing but the sea plane.
-if (settings.mode === 'chess') startChess();
+if (gameMode === 'chess') startChess();
 
 // --------------------------------------------------------------- multiplayer
 
@@ -1500,7 +1433,7 @@ function roomErrorText(code: string): string {
 
 if (roomCode) {
   // Rooms run the building game only: chess is hot-seat by design.
-  settings = { ...settings, mode: 'build' };
+  gameMode = 'build';
   app.setRoomCode(roomCode);
   app.setWaiting(true, t.messages.waitingOpponent);
 
@@ -1566,7 +1499,7 @@ function updateStorms(now: number): void {
   // Hurricanes belong to the building game. In chess they would damage a state
   // nobody is looking at and then push it into the scene, which is how a storm
   // could freeze the board completely.
-  if (settings.mode === 'chess') {
+  if (gameMode === 'chess') {
     if (storms.length > 0) {
       storms = [];
       view.setStorms([]);
@@ -1574,7 +1507,7 @@ function updateStorms(now: number): void {
     nextStormAt = 0;
     return;
   }
-  if (!settings.hurricanes || demo) {
+  if (demo) {
     if (storms.length > 0) {
       storms = [];
       view.setStorms([]);
@@ -1638,7 +1571,7 @@ function frame(now: number): void {
   // here would only desync the animation from the state it is drawing.
   // Chess is turn-based: there is no world clock to accelerate, and the control
   // is hidden there, so the setting must not leak into the mode either.
-  const speed = mp || settings.mode === 'chess' ? 1 : demo ? DEMO_SPEED : speedMultiplier(settings);
+  const speed = mp || gameMode === 'chess' ? 1 : demo ? DEMO_SPEED : 1;
   extraTime = advance(extraTime, delta, speed);
   const world = clock();
 

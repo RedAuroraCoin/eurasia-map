@@ -19,6 +19,10 @@ A dock is two cells — the shore and the water it reaches into — and the port
 across the shoreline. `models/ship.glb` is a ship: 700 coins, launched from a dock, painted in its side's
 colour, sailing five cells a turn and firing two.
 
+The panel offers four settings — map, size (hidden in chess, the board is always 1600),
+quality and theme. Everything else is a decision: chess is the game, the relief is raised,
+both sides are drawn, the glow is on and the sea rises.
+
 Chess is played on the 1600-cell board of whichever map is chosen. Volcanoes open on
 random dry cells from round 3, warning yellow then orange then red before they take
 whatever stands on them. An eruption leaves lava on the eight neighbours: orange cells

@@ -1,24 +1,16 @@
 import { ALL_MAP_SIZES, BALANCE, sizesFor, type MapSize, type RegionId } from '@eurasia/shared';
 import { t } from '../i18n';
 import type { Quality, Settings, Theme } from '../state/settings';
-import type { GameMode } from '../state/settings';
 import { segmented, formatNumber, h, row } from './dom';
 
 export interface AppHandlers {
   onSize(size: MapSize): void;
   onTheme(theme: Theme): void;
   onQuality(quality: Quality): void;
-  onRelief(on: boolean): void;
-  onSides(both: boolean): void;
-  onHurricanes(on: boolean): void;
-  onGlow(on: boolean): void;
   onRegion(region: RegionId): void;
-  onFlood(on: boolean): void;
-  onSpeed(index: number): void;
   onDemo(): void;
   onReset(): void;
   /** Switch between the building game and the turn-based chess game. */
-  onMode: (mode: GameMode) => void;
   /** Chess only: arm the king's build action for the next click. */
   onBuild: () => void;
   /** Recruit a pawn into one of your towers, instead of moving a piece. */
@@ -68,17 +60,10 @@ export class App {
   private readonly demoButton: HTMLButtonElement;
   private readonly statsEl: HTMLElement;
   private readonly segments: {
-    mode: ReturnType<typeof segmented<GameMode>>;
     size: ReturnType<typeof segmented<MapSize>>;
     theme: ReturnType<typeof segmented<Theme>>;
     quality: ReturnType<typeof segmented<Quality>>;
-    relief: ReturnType<typeof segmented<string>>;
-    hurricanes: ReturnType<typeof segmented<string>>;
-    glow: ReturnType<typeof segmented<string>>;
     region: ReturnType<typeof segmented<string>>;
-    flood: ReturnType<typeof segmented<string>>;
-    speed: ReturnType<typeof segmented<number>>;
-    sides: ReturnType<typeof segmented<string>>;
   };
   private resetResolver: ((value: boolean) => void) | null = null;
   private roomCode = '';
@@ -97,8 +82,6 @@ export class App {
   private fireButton!: HTMLButtonElement;
   /** Always on screen in chess: building is the other half of a turn. */
   private buildBar!: HTMLElement;
-  /** Hidden in chess mode: a turn-based game has no world clock to speed up. */
-  private speedRow!: HTMLElement;
   /** Hidden in chess mode: that mode is played on the 800-cell board only. */
   private sizeRow!: HTMLElement;
 
@@ -210,15 +193,6 @@ export class App {
     );
 
     // --- settings panel -------------------------------------------------
-    const mode = segmented<GameMode>(
-      [
-        { value: 'build', label: t.settings.modeBuild },
-        { value: 'chess', label: t.settings.modeChess },
-      ],
-      settings.mode,
-      handlers.onMode,
-      t.settings.mode,
-    );
     const size = segmented<MapSize>(
       ALL_MAP_SIZES.map((value) => ({ value, label: String(value) })),
       settings.size,
@@ -228,42 +202,6 @@ export class App {
     // Only the boards this map builds are offered; the rest stay in the row but out
     // of sight, so switching maps does not rebuild the panel.
     size.only(sizesFor(settings.region));
-    const relief = segmented<string>(
-      [
-        { value: 'on', label: t.settings.reliefOn },
-        { value: 'off', label: t.settings.reliefOff },
-      ],
-      settings.relief ? 'on' : 'off',
-      (value) => handlers.onRelief(value === 'on'),
-      t.settings.relief,
-    );
-    const sides = segmented<string>(
-      [
-        { value: 'one', label: t.settings.sidesOne },
-        { value: 'both', label: t.settings.sidesBoth },
-      ],
-      settings.sides,
-      (value) => handlers.onSides(value === 'both'),
-      t.settings.sides,
-    );
-    const hurricanes = segmented<string>(
-      [
-        { value: 'on', label: t.settings.hurricanesOn },
-        { value: 'off', label: t.settings.hurricanesOff },
-      ],
-      settings.hurricanes ? 'on' : 'off',
-      (value) => handlers.onHurricanes(value === 'on'),
-      t.settings.hurricanes,
-    );
-    const flood = segmented<string>(
-      [
-        { value: 'on', label: t.settings.floodOn },
-        { value: 'off', label: t.settings.floodOff },
-      ],
-      settings.flood ? 'on' : 'off',
-      (value) => handlers.onFlood(value === 'on'),
-      t.settings.flood,
-    );
     const region = segmented<string>(
       [
         { value: 'eurasia', label: t.settings.regionEurasia },
@@ -272,21 +210,6 @@ export class App {
       settings.region,
       (value) => handlers.onRegion(value as RegionId),
       t.settings.region,
-    );
-    const glow = segmented<string>(
-      [
-        { value: 'on', label: t.settings.glowOn },
-        { value: 'off', label: t.settings.glowOff },
-      ],
-      settings.glow ? 'on' : 'off',
-      (value) => handlers.onGlow(value === 'on'),
-      t.settings.glow,
-    );
-    const speed = segmented<number>(
-      t.settings.speedOptions.map((label, index) => ({ value: index, label })),
-      settings.speed,
-      handlers.onSpeed,
-      t.settings.speed,
     );
     const quality = segmented<Quality>(
       [
@@ -310,20 +233,12 @@ export class App {
     );
 
     this.segments = {
-      mode,
       size,
       theme,
       quality,
-      relief,
-      hurricanes,
-      glow,
       region,
-      flood,
-      speed,
-      sides,
     };
 
-    this.speedRow = row(t.settings.speed, speed.root);
     this.sizeRow = row(t.settings.size, size.root);
 
     // Prices come from the balance file, not from the label string: a change to
@@ -407,15 +322,8 @@ export class App {
           on: { click: () => handlers.onReset() },
         }),
       ),
-      row(t.settings.mode, mode.root),
       row(t.settings.region, region.root),
       this.sizeRow,
-      row(t.settings.relief, relief.root),
-      row(t.settings.sides, sides.root),
-      row(t.settings.hurricanes, hurricanes.root),
-      row(t.settings.glow, glow.root),
-      row(t.settings.flood, flood.root),
-      this.speedRow,
       row(t.settings.quality, quality.root),
       row(t.settings.theme, theme.root),
       h(
@@ -531,7 +439,6 @@ export class App {
   /** Chess mode shows its own action and hides the building-game demo. */
   setChessMode(on: boolean): void {
     this.root.classList.toggle('chess', on);
-    this.speedRow.classList.toggle('hidden', on);
     this.sizeRow.classList.toggle('hidden', on);
     this.buildBar.classList.toggle('hidden', !on);
     this.demoButton.classList.toggle('hidden', on);
@@ -709,13 +616,8 @@ export class App {
     this.segments.size.set(settings.size);
     this.segments.theme.set(settings.theme);
     this.segments.quality.set(settings.quality);
-    this.segments.relief.set(settings.relief ? 'on' : 'off');
-    this.segments.hurricanes.set(settings.hurricanes ? 'on' : 'off');
-    this.segments.glow.set(settings.glow ? 'on' : 'off');
     this.segments.region.set(settings.region);
     this.segments.size.only(sizesFor(settings.region));
-    this.segments.flood.set(settings.flood ? 'on' : 'off');
-    this.segments.speed.set(settings.speed);
     this.demoButton.textContent = demo ? t.settings.demoOff : t.settings.demoOn;
     this.demoButton.classList.toggle('is-active', demo);
   }

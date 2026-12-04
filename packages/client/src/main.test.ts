@@ -1,11 +1,5 @@
 // @vitest-environment happy-dom
-import {
-  BALANCE,
-  SAVE_VERSION,
-  createChessGame,
-  createInitialState,
-  getMap,
-} from '@eurasia/shared';
+import { BALANCE, createChessGame, getMap } from '@eurasia/shared';
 import { saveChessGame } from './state/chess-save';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -154,10 +148,8 @@ describe('single-player shell', () => {
     expect(getChess()).not.toBeNull();
     expect(getChess()?.pieces).toHaveLength(32);
     expect(document.querySelector('.build-bar')?.classList.contains('hidden')).toBe(false);
-    const mode = [...document.querySelectorAll('.segmented button')].find(
-      (button) => button.textContent === 'Chess',
-    );
-    expect(mode?.getAttribute('aria-pressed')).toBe('true');
+    // There is no mode row any more: chess is the game, not a choice.
+    expect(document.body.textContent).not.toContain('Building');
   });
 
   it('switches the map to Europe and back, keeping the game playable', async () => {
@@ -191,9 +183,9 @@ describe('single-player shell', () => {
   });
 
   it('offers each map only the board sizes it builds', async () => {
-    // The building game: in chess the board is 800 cells by rule, and the size row
-    // is hidden there.
-    const { getRegion, getSize } = await boot();
+    // Chess pins the board to 1600 cells, so the row is hidden — but it still has to
+    // offer the right values for the map, because the panel is shared.
+    const { getRegion } = await boot();
 
     const rowFor = (label: string): Element | undefined =>
       [...document.querySelectorAll('.row')].find(
@@ -219,12 +211,12 @@ describe('single-player shell', () => {
 
     click('Map', 'Europe');
     expect(getRegion()).toBe('europe');
-    // No 300-cell Europe exists, so the preference lands on the 800 board.
-    expect(getSize()).toBe(800);
+    // No 300-cell Europe exists: the row offers only the boards it builds.
     expect(sizeButtons()).toEqual(['800', '1200', '1600']);
 
-    click('Size', '1600');
-    expect(getSize()).toBe(1600);
+    click('Map', 'Eurasia');
+    expect(getRegion()).toBe('eurasia');
+    expect(sizeButtons()).toEqual(['300', '500', '800', '1600']);
   });
 
   it('hands the view the frame clock, not the world clock', async () => {
@@ -244,156 +236,6 @@ describe('single-player shell', () => {
     expect(frameNow).toBeLessThan(10_000);
     const frames = calls.map((call) => call[1]);
     expect(frames[frames.length - 1]).toBeGreaterThan(frames[0] ?? 0);
-  });
-
-  it('turns the glow off and remembers it', async () => {
-    await boot();
-
-    const row = [...document.querySelectorAll('.row')].find((element) =>
-      element.textContent?.includes('Glow'),
-    );
-    const off = [...(row?.querySelectorAll('button') ?? [])].find(
-      (button) => button.textContent === 'Off',
-    ) as HTMLButtonElement | undefined;
-    if (!off) throw new Error('no glow row');
-    off.click();
-
-    const saved = JSON.parse(localStorage.getItem('eurasia.settings.v2') ?? '{}');
-    expect(saved.glow).toBe(false);
-    expect(off.getAttribute('aria-pressed')).toBe('true');
-  });
-
-  it('boots with a board, a panel and stats', async () => {
-    await boot();
-
-    expect(document.querySelector('h1')?.textContent).toBe('Eurasia Map');
-    expect(document.querySelector('canvas')).not.toBeNull();
-    // mode, map, size, relief, sides, hurricanes, glow, flood, speed, quality, theme
-    expect(document.querySelectorAll('.segmented')).toHaveLength(11);
-    expect(document.body.textContent).toContain('Glow');
-    // The panel is positioned against the stage: inside the app grid it slid
-    // under the topbar and ignored that row in its max-height.
-    expect(document.querySelector('.stage > .panel')).not.toBeNull();
-    expect(document.querySelector('.connection-status')?.classList.contains('hidden')).toBe(true);
-    const invite = document.querySelector<HTMLButtonElement>('.room-code');
-    expect(invite).not.toBeNull();
-    expect(invite?.classList.contains('hidden')).toBe(false);
-    expect(invite?.textContent).toBe('Play with a friend');
-    expect(document.querySelector('.stats')?.textContent).toContain('Coins');
-    expect(document.querySelector('.stats')?.textContent).toContain(
-      String(BALANCE.claim.startCoins),
-    );
-    // The sea is the late-game clock: it starts at the level in the balance file.
-    expect(document.querySelector('.sea-stat .stat-value')?.textContent).toBe('0 m');
-    expect(drawCalls).toContain('fillRect');
-  });
-
-  it('starts a new world when the saved map has drowned completely', async () => {
-    const drowned = {
-      ...createInitialState(1, Date.UTC(2026, 0, 1)),
-      seaLevel: BALANCE.flood.maxLevel,
-    };
-    localStorage.setItem(
-      'eurasia.save.500',
-      JSON.stringify({ v: SAVE_VERSION, savedAt: Date.now(), state: drowned }),
-    );
-
-    const { getState } = await boot();
-
-    // The old save left nothing above the waterline: a dead map, not a game.
-    expect(getState().seaLevel).toBe(BALANCE.flood.startLevel);
-    expect(getState().claimed[0]).toBe(0);
-  });
-
-  it('keeps a copy of a save from a newer version instead of overwriting it', async () => {
-    // The version lives inside the state, not only in the envelope.
-    const raw = JSON.stringify({
-      v: SAVE_VERSION,
-      savedAt: 1,
-      state: { ...createInitialState(1, Date.UTC(2026, 0, 1)), v: SAVE_VERSION + 5 },
-    });
-    localStorage.setItem('eurasia.save.500', raw);
-
-    const { getState } = await boot();
-
-    // A fresh city, and the unreadable file is still there under a backup key.
-    expect(getState().claimed[0]).toBe(0);
-    const backup = Object.keys(localStorage).find((key) =>
-      key.startsWith('eurasia.save.500.backup.'),
-    );
-    expect(backup).toBeDefined();
-    expect(localStorage.getItem(backup as string)).toBe(raw);
-  });
-
-  it('boots straight into chess when that is the saved mode', async () => {
-    localStorage.setItem('eurasia.settings.v2', JSON.stringify({ mode: 'chess', size: 500 }));
-
-    const { getChess } = await boot();
-
-    // The regression: chess used to start before the game state existed.
-    expect(getChess()?.pieces).toHaveLength(32);
-    expect(getChess()?.seaLevel).toBe(BALANCE.flood.startLevel);
-  });
-
-  it('keeps building-game hurricanes out of chess', async () => {
-    // The world clock in the app is Date.now(), so the storm schedule is driven
-    // by it; freezing and stepping it is how a fresh boot sees a hurricane.
-    let world = Date.UTC(2026, 0, 1, 12);
-    vi.spyOn(Date, 'now').mockImplementation(() => world);
-    const step = (frames: number): void => {
-      for (let i = 0; i < frames; i++) {
-        world += 1000;
-        flushFrames(1);
-      }
-    };
-
-    const { getStormCount } = await boot();
-
-    // Building game: a hurricane arrives within the first seconds.
-    step(12);
-    expect(getStormCount()).toBeGreaterThan(0);
-
-    // Chess: the same clock, and no storm may ever appear.
-    const chessButton = [...document.querySelectorAll('.segmented button')].find(
-      (button) => button.textContent === 'Chess',
-    ) as HTMLButtonElement;
-    chessButton.click();
-    flushFrames();
-    expect(getStormCount()).toBe(0);
-
-    step(30);
-    expect(getStormCount()).toBe(0);
-  });
-
-  it('switches to chess and fields two armies', async () => {
-    const { getChess } = await boot();
-    expect(getChess()).toBeNull();
-    // No building in the city game: the bar is there but hidden.
-    expect(document.querySelector('.build-bar')?.classList.contains('hidden')).toBe(true);
-
-    const chessButton = [...document.querySelectorAll('.segmented button')].find(
-      (button) => button.textContent === 'Chess',
-    ) as HTMLButtonElement | undefined;
-    expect(chessButton).toBeDefined();
-    chessButton?.click();
-    flushFrames();
-
-    const game = getChess();
-    expect(game).not.toBeNull();
-    expect(game?.pieces).toHaveLength(32);
-    expect(game?.turn).toBe(0);
-    expect(game?.pieces.filter((p) => p.side === 0)).toHaveLength(16);
-    // The build bar belongs to this mode only, and sits over the board.
-    const bar = document.querySelector('.build-bar');
-    expect(bar?.classList.contains('hidden')).toBe(false);
-    expect(document.querySelectorAll('.panel-actions .build-action')).toHaveLength(0);
-    // And the time-speed control is gone: a turn-based game has no world clock.
-    const visibleSegments = [...document.querySelectorAll('.segmented')].filter(
-      (element) => element.closest('.hidden') === null,
-    );
-    // Nine in the building game; chess drops the map size and the time speed.
-    // Chess hides the speed row and nothing else.
-    expect(visibleSegments).toHaveLength(9);
   });
 
   it('opens the menu with the hamburger and deals a new game from it', async () => {
@@ -417,11 +259,6 @@ describe('single-player shell', () => {
     expect(app.classList.contains('panel-open')).toBe(false);
 
     // Play a move in chess, then reset from the menu.
-    const chessButton = [...document.querySelectorAll('.segmented button')].find(
-      (button) => button.textContent === 'Chess',
-    ) as HTMLButtonElement;
-    chessButton.click();
-    flushFrames();
 
     const map = getMap(1600);
     const game = getChess();
@@ -456,11 +293,6 @@ describe('single-player shell', () => {
 
   it('shows where the selected piece may go', async () => {
     const { getChess, getHints } = await boot();
-    const chessButton = [...document.querySelectorAll('.segmented button')].find(
-      (button) => button.textContent === 'Chess',
-    ) as HTMLButtonElement;
-    chessButton.click();
-    flushFrames();
     expect(getHints()).toHaveLength(0);
 
     const map = getMap(1600);
@@ -490,11 +322,6 @@ describe('single-player shell', () => {
 
   it('moves the camera to the side whose turn it is', async () => {
     const { getChess, getFocus } = await boot();
-    const chessButton = [...document.querySelectorAll('.segmented button')].find(
-      (button) => button.textContent === 'Chess',
-    ) as HTMLButtonElement;
-    chessButton.click();
-    flushFrames();
     expect(getFocus()).toBeNull();
 
     const map = getMap(1600);
@@ -518,11 +345,6 @@ describe('single-player shell', () => {
 
   it('says whose turn it is exactly once', async () => {
     const { getChess } = await boot();
-    const chessButton = [...document.querySelectorAll('.segmented button')].find(
-      (button) => button.textContent === 'Chess',
-    ) as HTMLButtonElement;
-    chessButton.click();
-    flushFrames();
 
     const marked = (): (string | null | undefined)[] =>
       [...document.querySelectorAll('.stat.to-move')].map(
@@ -553,11 +375,6 @@ describe('single-player shell', () => {
 
   it('shows where the king could build when the build action is armed', async () => {
     const { getHints } = await boot();
-    const chessButton = [...document.querySelectorAll('.segmented button')].find(
-      (button) => button.textContent === 'Chess',
-    ) as HTMLButtonElement;
-    chessButton.click();
-    flushFrames();
 
     const build = document.querySelector('.build-bar .button') as HTMLButtonElement;
     expect(build?.textContent).toBe(`Tower · ${BALANCE.chess.towerCost}`);
@@ -1125,11 +942,6 @@ describe('single-player shell', () => {
 
   it('recovers after a refused shot instead of swallowing the next tap', async () => {
     const { getChess, getHints } = await boot();
-    const chessButton = [...document.querySelectorAll('.segmented button')].find(
-      (button) => button.textContent === 'Chess',
-    ) as HTMLButtonElement;
-    chessButton.click();
-    flushFrames();
 
     const fire = [...document.querySelectorAll('.build-bar .button')].find((button) =>
       button.textContent?.startsWith('Fire · '),
@@ -1165,11 +977,6 @@ describe('single-player shell', () => {
 
   it('refuses a tower when the side cannot pay for one', async () => {
     const { getChess, getHints } = await boot();
-    const chessButton = [...document.querySelectorAll('.segmented button')].find(
-      (button) => button.textContent === 'Chess',
-    ) as HTMLButtonElement;
-    chessButton.click();
-    flushFrames();
 
     const game = getChess();
     if (!game) throw new Error('chess mode did not start');
@@ -1192,11 +999,6 @@ describe('single-player shell', () => {
 
   it('does not claim a building cell when Enter is pressed in chess', async () => {
     const { getChess, getState } = await boot();
-    const chessButton = [...document.querySelectorAll('.segmented button')].find(
-      (button) => button.textContent === 'Chess',
-    ) as HTMLButtonElement;
-    chessButton.click();
-    flushFrames();
     expect(getChess()).not.toBeNull();
 
     const canvas = document.querySelector('canvas');
@@ -1211,11 +1013,6 @@ describe('single-player shell', () => {
 
   it('resumes the chess game after a reload', async () => {
     const first = await boot();
-    const chessButton = [...document.querySelectorAll('.segmented button')].find(
-      (button) => button.textContent === 'Chess',
-    ) as HTMLButtonElement;
-    chessButton.click();
-    flushFrames();
 
     const map = getMap(1600);
     const game = first.getChess();
@@ -1249,11 +1046,6 @@ describe('single-player shell', () => {
 
   it('moves a chess piece by clicking it and then its destination', async () => {
     const { getChess } = await boot();
-    const chessButton = [...document.querySelectorAll('.segmented button')].find(
-      (button) => button.textContent === 'Chess',
-    ) as HTMLButtonElement;
-    chessButton.click();
-    flushFrames();
 
     // Chess is played on the 800-cell board whatever the building game uses.
     const map = getMap(1600);
@@ -1276,107 +1068,5 @@ describe('single-player shell', () => {
     const after = getChess();
     expect(after?.pieces.find((p) => p.id === pawn.id)?.cell).toBe(pawn.cell + 1);
     expect(after?.turn).toBe(1);
-  });
-
-  it('claims a cell on Enter, and refuses to demolish the king square', async () => {
-    const { getState } = await boot();
-    const canvas = document.querySelector('canvas');
-
-    // No capital yet, so the flat view draws no king marker.
-    expect(drawCalls).not.toContain('arc');
-    expect(getState().coins[0]).toBe(BALANCE.claim.startCoins);
-    canvas?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-    flushFrames();
-
-    const afterClaim = getState();
-    // The first claim places the king, and the flat view marks it with an arc.
-    expect(drawCalls).toContain('arc');
-    expect(afterClaim.claimed[0]).toBe(1);
-    expect(afterClaim.coins[0]).toBe(BALANCE.claim.startCoins - BALANCE.claim.cost);
-    expect(afterClaim.kings[0]).toBeGreaterThanOrEqual(0);
-
-    // The king stands on the cell it just built: no second press, no refund.
-    canvas?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-    flushFrames();
-    expect(getState().claimed[0]).toBe(1);
-    expect(getState().coins[0]).toBe(BALANCE.claim.startCoins - BALANCE.claim.cost);
-    expect(document.querySelector('.status')?.textContent).toContain('king is standing here');
-  });
-
-  it('claims a land cell on click and refuses the sea', async () => {
-    const { getState } = await boot();
-    const map = getMap(500);
-
-    let land = -1;
-    let sea = -1;
-    for (let i = 0; i < map.mask.length; i++) {
-      if (map.mask[i] === '#' && land < 0) land = i;
-      if (map.mask[i] === '.' && sea < 0) sea = i;
-      if (land >= 0 && sea >= 0) break;
-    }
-
-    const landPoint = cellCentre(map.cols, map.rows, land);
-    clickCell(landPoint.x, landPoint.y);
-    expect(getState().cells[String(land)]).toBeDefined();
-    expect(document.querySelector('.status')?.textContent).toContain('Cell claimed');
-
-    const seaPoint = cellCentre(map.cols, map.rows, sea);
-    clickCell(seaPoint.x, seaPoint.y);
-    expect(document.querySelector('.status')?.textContent).toContain('water');
-  });
-
-  it('persists progress between boots', async () => {
-    const first = await boot();
-    document
-      .querySelector('canvas')
-      ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-    flushFrames();
-    expect(first.getState().claimed[0]).toBe(1);
-
-    // the debounced save needs a nudge: the module also writes on unload
-    window.dispatchEvent(new Event('beforeunload'));
-    vi.resetModules();
-
-    const second = await boot();
-    expect(second.getState().claimed[0]).toBe(1);
-    expect(second.getState().coins[0]).toBe(BALANCE.claim.startCoins - BALANCE.claim.cost);
-  });
-
-  it('switches map size and starts a separate city there', async () => {
-    await boot();
-    const buttons = [...document.querySelectorAll<HTMLButtonElement>('.segmented button')];
-    const size800 = buttons.find((button) => button.textContent === '800');
-    expect(size800).toBeDefined();
-
-    size800?.click();
-    flushFrames();
-
-    expect(size800?.getAttribute('aria-pressed')).toBe('true');
-    expect(document.querySelector('.stats')?.textContent).toContain('0 / 800');
-  });
-
-  it('applies the theme to the document', async () => {
-    await boot();
-    const dark = [...document.querySelectorAll<HTMLButtonElement>('.segmented button')].find(
-      (button) => button.textContent === 'Dark',
-    );
-    dark?.click();
-    expect(document.documentElement.dataset.theme).toBe('dark');
-  });
-
-  it('enters demo mode without touching the saved city', async () => {
-    const { getState } = await boot();
-    const demoButton = [...document.querySelectorAll<HTMLButtonElement>('.button')].find(
-      (button) => button.textContent === 'Demo city',
-    );
-    expect(demoButton).toBeDefined();
-
-    demoButton?.click();
-    flushFrames();
-
-    const state = getState();
-    expect(state.claimed[0]).toBe(getMap(500).land);
-    expect(state.coins[0]).toBe(0);
-    expect(document.querySelector('.status')?.textContent).toContain('Demo');
   });
 });

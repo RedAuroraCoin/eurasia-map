@@ -1,12 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  DEFAULT_SETTINGS,
-  SPEEDS,
-  loadSettings,
-  parseSettings,
-  saveSettings,
-  speedMultiplier,
-} from './settings';
+import { DEFAULT_SETTINGS, loadSettings, parseSettings, saveSettings } from './settings';
 import { SETTINGS_KEY, type StorageLike } from './save';
 
 class MemoryStorage implements StorageLike {
@@ -23,20 +16,6 @@ class MemoryStorage implements StorageLike {
 }
 
 describe('parseSettings', () => {
-  it('turns flooding on by default and accepts an explicit off', () => {
-    expect(DEFAULT_SETTINGS.flood).toBe(true);
-    expect(parseSettings({}).flood).toBe(true);
-    expect(parseSettings({ flood: false }).flood).toBe(false);
-    expect(parseSettings({ flood: 'no' }).flood).toBe(true);
-  });
-
-  it('reads the two-sides switch and rejects anything else', () => {
-    expect(parseSettings({ sides: 'both' }).sides).toBe('both');
-    expect(parseSettings({ sides: 'one' }).sides).toBe('one');
-    expect(parseSettings({ sides: 'two' }).sides).toBe('one');
-    expect(parseSettings({}).sides).toBe('one');
-  });
-
   it('returns defaults for anything that is not an object', () => {
     for (const value of [null, undefined, 42, 'x', []]) {
       expect(parseSettings(value)).toEqual(DEFAULT_SETTINGS);
@@ -44,20 +23,29 @@ describe('parseSettings', () => {
   });
 
   it('keeps valid fields and replaces invalid ones individually', () => {
-    const parsed = parseSettings({
-      theme: 'dark',
-      quality: 'ultra',
-      relief: false,
-      hurricanes: 'yes',
-      speed: 2,
-      size: 999,
-    });
+    const parsed = parseSettings({ theme: 'dark', quality: 'ultra', size: 999 });
     expect(parsed.theme).toBe('dark');
     expect(parsed.quality).toBe(DEFAULT_SETTINGS.quality);
-    expect(parsed.relief).toBe(false);
-    expect(parsed.hurricanes).toBe(DEFAULT_SETTINGS.hurricanes);
-    expect(parsed.speed).toBe(2);
     expect(parsed.size).toBe(DEFAULT_SETTINGS.size);
+  });
+
+  it('ignores the switches the panel no longer has', () => {
+    // An old save carries relief, glow, flood, mode, sides, speed and hurricanes.
+    // None of them may come back: they are decisions now, not preferences.
+    const parsed = parseSettings({
+      relief: false,
+      glow: false,
+      flood: false,
+      hurricanes: false,
+      mode: 'build',
+      sides: 'both',
+      speed: 3,
+      theme: 'light',
+    });
+    expect(parsed.theme).toBe('light');
+    for (const gone of ['relief', 'glow', 'flood', 'hurricanes', 'mode', 'sides', 'speed']) {
+      expect(gone in parsed).toBe(false);
+    }
   });
 
   it('ignores the day/night key an older build wrote', () => {
@@ -72,10 +60,9 @@ describe('parseSettings', () => {
     }
   });
 
-  it('rejects out-of-range speed indices', () => {
-    expect(parseSettings({ speed: SPEEDS.length }).speed).toBe(0);
-    expect(parseSettings({ speed: -1 }).speed).toBe(0);
-    expect(parseSettings({ speed: 1.5 }).speed).toBe(0);
+  it('keeps the map when a save from another region names a size it lacks', () => {
+    // Europe has no 300-cell board: a Eurasian preference lands on one it does have.
+    expect(parseSettings({ region: 'europe', size: 300 }).size).toBe(800);
   });
 });
 
@@ -105,15 +92,5 @@ describe('storage', () => {
     };
     expect(loadSettings(hostile)).toEqual(DEFAULT_SETTINGS);
     expect(() => saveSettings(hostile, DEFAULT_SETTINGS)).not.toThrow();
-  });
-});
-
-describe('speedMultiplier', () => {
-  it('maps the index to a factor', () => {
-    expect(speedMultiplier({ ...DEFAULT_SETTINGS, speed: 0 })).toBe(1);
-    expect(speedMultiplier({ ...DEFAULT_SETTINGS, speed: 1 })).toBe(60);
-    expect(speedMultiplier({ ...DEFAULT_SETTINGS, speed: 2 })).toBe(600);
-    // The fastest setting is a whole world day per second of watching.
-    expect(speedMultiplier({ ...DEFAULT_SETTINGS, speed: 3 })).toBe(86_400);
   });
 });
