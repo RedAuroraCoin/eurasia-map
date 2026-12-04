@@ -31,20 +31,15 @@ export const SIDE_MODEL_URLS: readonly [string, string] = [
   'models/castle-b.glb',
 ];
 
-/**
- * The dock: a Quaternius harbour (CC0) from the Ultimate Fantasy RTS pack, converted
- * to GLB. Optional like the castles — without it the procedural plank deck stands in.
- */
-export const DOCK_MODEL_URL = 'models/dock.glb';
-
 /** The ship, on trial: a tall galleon from the same pack, moored like a pier. */
 export const SHIP_MODEL_URL = 'models/ship.glb';
 
 /**
- * A ship is fitted by its length, like the pier: 1.9 cells covers the land and water
- * halves. Its masts are as tall as its hull is long — that is the model, not a mistake.
+ * A ship is fitted by its length: 0.95 of a cell, so it sits on the water cell it
+ * occupies now that a harbour is one cell and a berth is one square. Its masts are as
+ * tall as its hull is long — that is the model, not a mistake.
  */
-export const SHIP_LENGTH = 1.9;
+export const SHIP_LENGTH = 0.95;
 
 /**
  * How much of the hull is under the water, as a fraction of the model's height. A ship
@@ -52,16 +47,6 @@ export const SHIP_LENGTH = 1.9;
  * surface reads as afloat.
  */
 export const SHIP_DRAFT = 0.16;
-
-/**
- * A pier spans two cells — the land half and the water half — so its long axis is
- * fitted to 1.9 cells: the two centres are one cell apart, and the model has to cover
- * both halves without spilling into a third.
- */
-export const DOCK_LENGTH = 1.9;
-
-/** Where the deck sits in the model's own height: the pilings below, the buildings above. */
-export const DOCK_DECK_FRACTION = 0.42;
 
 /** Used for meshes that carry no material colour of their own. */
 const DEFAULT_HEX = '#cfc7b4';
@@ -173,15 +158,6 @@ export async function loadSideModels(): Promise<
   if (a && b) return [a, b];
   const shared = await loadBuildingModel(BUILDING_MODEL_URL);
   return [a ?? shared, b ?? shared];
-}
-
-/**
- * A dock keeps its own proportions: the building fit makes everything one unit tall,
- * which turns a pier into a fence post. The footprint is fitted instead, and the
- * height follows from the model.
- */
-export function normalizeDock(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
-  return normalizeFootprint(geometry, DOCK_LENGTH);
 }
 
 /** Fit the footprint — the widest of x and z — to `length`, and stand the model on 0. */

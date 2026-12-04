@@ -14,20 +14,11 @@ import {
 import { createCastleGeometry, towerFromCastle } from './castle';
 import { createKingGeometry } from './king';
 import { createStormLook, type StormLook } from './storm-look';
-import {
-  DOCK_MODEL_URL,
-  SHIP_DRAFT,
-  SHIP_MODEL_URL,
-  loadRawModel,
-  loadSideModels,
-  normalizeDock,
-  normalizeShip,
-} from './model';
+import { SHIP_DRAFT, SHIP_MODEL_URL, loadRawModel, loadSideModels, normalizeShip } from './model';
 import { createRocketGeometry } from './rocket';
 import { FIRE_PARTS, HALO_OUTER, firePartY } from './fire';
 import { blastFrame } from './blast';
 import { createLavaGeometry, LAVA_COLOURS, lavaPulse } from './lava';
-import { dockPlacement } from './dock';
 import {
   createBandGeometry,
   createMouthGeometry,
@@ -347,25 +338,6 @@ export class Scene3D implements View {
   }
 
   /**
-   * The harbour model, fetched once and only when a dock is actually on the board.
-   * The castle loader rebuilds units when its file lands; this one does the same.
-   */
-  private loadDockOnce(): void {
-    if (this.dockRequested) return;
-    this.dockRequested = true;
-    void loadRawModel(DOCK_MODEL_URL).then((geometry) => {
-      if (!geometry) return;
-      this.dockGeometry?.dispose();
-      // Footprint, not height: a pier fitted to a building's unit box stands up like
-      // a fence post, and a dock is the one thing here that must lie low.
-      this.dockGeometry = normalizeDock(geometry);
-      this.dockGeometry.computeBoundingBox();
-      this.dockHeight = this.dockGeometry.boundingBox?.max.y ?? 0;
-      if (this.lastUnits.some((unit) => unit.role === 'dock')) this.setUnits(this.lastUnits);
-    });
-  }
-
-  /**
    * The reach of a rocket base, as a warm pool that fades with distance: bright at
    * the base, embers at the edge of its range. Additive, so it reads as light on the
    * ground rather than paint, and one instanced mesh, so a 15x15 field is one draw.
@@ -455,12 +427,7 @@ export class Scene3D implements View {
     null,
   ];
   private lastUnits: readonly UnitInstance[] = [];
-  /** The Quaternius harbour, once it has arrived. Null keeps the procedural deck. */
-  private dockGeometry: THREE.BufferGeometry | null = null;
-  private dockRequested = false;
-  /** The loaded model's height, so the deck can be put on the waterline. */
-  private dockHeight = 0;
-  /** The ship on trial, moored like a pier. Null keeps the procedural hull. */
+  /** The ship model, once it has arrived. Null keeps the procedural hull. */
   private shipGeometry: THREE.BufferGeometry | null = null;
   private shipRequested = false;
   private shipHeight = 0;
@@ -1128,7 +1095,6 @@ export class Scene3D implements View {
     if (units.some((unit) => unit.role === 'tower' || unit.role === 'rocket')) {
       this.loadCustomModelOnce();
     }
-    if (units.some((unit) => unit.role === 'dock')) this.loadDockOnce();
     if (units.some((unit) => unit.role === 'ship')) this.loadShipOnce();
     for (const mesh of this.unitMeshes) {
       this.scene.remove(mesh);
@@ -1155,11 +1121,14 @@ export class Scene3D implements View {
       // base is always procedural, and already carries its side's colours.
       const castle = first.role === 'tower' ? this.towerGeometry(first.side) : null;
       const rocket = first.role === 'rocket' ? this.rocketGeometry(first.side) : null;
-      const dock = first.role === 'dock' ? this.dockGeometry : null;
       const ship = first.role === 'ship' ? this.shipGeometry : null;
-      const model = castle ?? rocket ?? dock ?? ship;
+      // A dock is procedural (unitGeometry) but painted in its own timber colours, so it
+      // needs the vertex-colour material the loaded models get — without it a harbour
+      // would be one flat square of the owner's colour.
+      const model = castle ?? rocket ?? ship;
+      const painted = model !== null || first.role === 'dock';
       // A ship wears its side's colour outright; a building only leans towards it.
-      const tint = model
+      const tint = painted
         ? buildingTint(first.side, first.role === 'ship' ? SHIP_TINT_STRENGTH : MODEL_TINT_STRENGTH)
         : null;
       const material = new THREE.MeshLambertMaterial({
@@ -1168,7 +1137,7 @@ export class Scene3D implements View {
         color: tint
           ? new THREE.Color(tint[0] / 255, tint[1] / 255, tint[2] / 255)
           : new THREE.Color(unitColour(first.role, first.side)),
-        vertexColors: model !== null,
+        vertexColors: painted,
       });
       const mesh = new THREE.InstancedMesh(
         model ?? unitGeometry(first.role),
@@ -1178,24 +1147,10 @@ export class Scene3D implements View {
       mesh.castShadow = this.quality === 'high';
       list.forEach((unit, index) => {
         // A ship at sea is one cell: it floats on its water cell, a draft deep.
-        if (unit.role === 'ship' && unit.sea === undefined) {
+        if (unit.role === 'ship') {
           const { x, z } = cellToWorld(this.map, unit.cell);
           const y = this.seaSurface() - (this.shipHeight || 1) * SHIP_DRAFT;
           matrix.makeTranslation(x, y, z);
-          mesh.setMatrixAt(index, matrix);
-          return;
-        }
-
-        // A pier stands in the water at the foot of the coast, leaning out from the
-        // shore: the coast here is a step of one to two cells, so a deck laid across the
-        // middle of it is either buried in the bank or hanging in the air.
-        if (unit.role === 'dock' && unit.sea !== undefined) {
-          const land = cellToWorld(this.map, unit.cell);
-          const sea = cellToWorld(this.map, unit.sea);
-          // The deck goes on the waterline, not the base: the pilings belong under it.
-          const spot = dockPlacement(land, sea, this.seaSurface(), this.dockHeight);
-          matrix.makeRotationY(spot.angle);
-          matrix.setPosition(spot.x, spot.y, spot.z);
           mesh.setMatrixAt(index, matrix);
           return;
         }
@@ -1791,8 +1746,6 @@ export class Scene3D implements View {
       (this.lavaMesh.material as THREE.Material).dispose();
       this.lavaMesh = null;
     }
-    this.dockGeometry?.dispose();
-    this.dockGeometry = null;
     this.shipGeometry?.dispose();
     this.shipGeometry = null;
     this.composer?.dispose();

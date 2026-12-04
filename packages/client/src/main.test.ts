@@ -615,7 +615,7 @@ describe('single-player shell', () => {
     saveChessGame(localStorage, {
       ...base,
       coins: [BALANCE.chess.shipCost, 0],
-      docks: { [String(coast)]: { side: 0, sea, kind: 'dock' } },
+      docks: { [String(coast)]: { side: 0 } },
     });
     localStorage.setItem('eurasia.settings.v2', JSON.stringify({ mode: 'chess' }));
 

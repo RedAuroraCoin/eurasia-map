@@ -668,14 +668,8 @@ const unitsOf = (game: ChessState): UnitInstance[] => {
     out.push({ id: 20_000 + index, role: 'rocket', side, cell: Number(cell) });
   });
   Object.entries(game.docks).forEach(([cell, dock], index) => {
-    // A pier is two cells: the land it is built from, and the water it stands in.
-    out.push({
-      id: 30_000 + index,
-      role: 'dock',
-      side: dock.side,
-      cell: Number(cell),
-      sea: dock.sea,
-    });
+    // A harbour is one cell on the shore, like a tower — no second cell to draw.
+    out.push({ id: 30_000 + index, role: 'dock', side: dock.side, cell: Number(cell) });
   });
   game.ships.forEach((ship, index) => {
     // A ship at sea is one cell, and it sails: no land half to draw.

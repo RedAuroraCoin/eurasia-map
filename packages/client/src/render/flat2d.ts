@@ -7,7 +7,7 @@ import {
   type ReachCell,
   type StormPlan,
 } from '@eurasia/shared';
-import { OWNER_TINTS, buildBuildings, ownerTint } from './geometry';
+import { buildBuildings, ownerTint } from './geometry';
 import { SIDE_COLOURS, TOWER_COLOURS, type UnitInstance, type UnitRole } from './pieces';
 import { HINT_COLOURS, ZONE_COLOURS, type MoveHint } from './hints';
 import { blastFrame } from './blast';
@@ -32,11 +32,6 @@ const GLYPHS: Record<UnitRole, string> = {
 };
 
 const glyphFor = (role: UnitRole): string => GLYPHS[role];
-
-/** The side colours as CSS, for the flat view's ship hulls. */
-const OWNER_TINT_CSS = OWNER_TINTS.map(
-  ([r, g, b]) => `rgb(${r} ${g} ${b})`,
-) as unknown as readonly [string, string];
 
 /**
  * The no-WebGL view, and the low tier for phones that cannot hold 60 fps.
@@ -271,27 +266,17 @@ export class Flat2D implements View {
         const row = Math.floor(unit.cell / map.cols);
         const cx = ox + col * cell + cell / 2;
         const cy = oy + row * cell + cell / 2;
-        // A pier is two cells: a plank deck lying across the shoreline, from the land
-        // half to the water half. Drawn as one rotated rectangle so the join is not a
-        // seam, then the anchor marks the land end.
-        if ((unit.role === 'dock' || unit.role === 'ship') && unit.sea !== undefined) {
-          const seaCol = unit.sea % map.cols;
-          const seaRow = Math.floor(unit.sea / map.cols);
-          const sx = ox + seaCol * cell + cell / 2;
-          const sy = oy + seaRow * cell + cell / 2;
-          const angle = Math.atan2(sy - cy, sx - cx);
-          const length = Math.hypot(sx - cx, sy - cy) + cell * 0.86;
-          ctx.save();
-          ctx.translate((cx + sx) / 2, (cy + sy) / 2);
-          ctx.rotate(angle);
-          ctx.fillStyle = '#a58758';
-          ctx.fillRect(-length / 2, -cell * 0.4, length, cell * 0.8);
+        // A dock is one cell, so the flat view marks it like a tower: a timber square
+        // with an anchor. A ship keeps its sloop.
+        if (unit.role === 'dock' || unit.role === 'ship') {
+          const size = cell * 0.62;
+          ctx.fillStyle = unit.role === 'ship' ? '#2c3f52' : '#a58758';
+          ctx.fillRect(cx - size / 2, cy - size / 2, size, size);
           ctx.strokeStyle = 'rgba(6, 10, 16, 0.85)';
           ctx.lineWidth = Math.max(1, cell * 0.07);
-          ctx.strokeRect(-length / 2, -cell * 0.4, length, cell * 0.8);
-          ctx.restore();
+          ctx.strokeRect(cx - size / 2, cy - size / 2, size, size);
           if (cell >= 14) {
-            ctx.fillStyle = '#1b2028';
+            ctx.fillStyle = unit.role === 'ship' ? '#dfe8f0' : '#1b2028';
             ctx.font = `${Math.round(cell * 0.5)}px sans-serif`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
@@ -302,17 +287,8 @@ export class Flat2D implements View {
 
         const solid = unit.role === 'tower';
         const radius = Math.max(2, cell * (unit.role === 'tower' ? 0.46 : solid ? 0.42 : 0.4));
-        // Towers keep the side's own colour, as the two castle models do. A dock is
-        // timber, with a dark border and an anchor: it belongs to a side, but it is
-        // not a fortification.
-        // A ship is drawn in its side's colour: at cell scale that is the only thing
-        // that says whose it is.
-        ctx.fillStyle =
-          unit.role === 'tower'
-            ? TOWER_COLOURS[unit.side]
-            : unit.role === 'ship'
-              ? OWNER_TINT_CSS[unit.side]
-              : SIDE_COLOURS[unit.side];
+        // Towers keep the side's own colour, as the two castle models do.
+        ctx.fillStyle = unit.role === 'tower' ? TOWER_COLOURS[unit.side] : SIDE_COLOURS[unit.side];
         ctx.beginPath();
         if (solid) {
           ctx.rect(cx - radius, cy - radius, radius * 2, radius * 2);

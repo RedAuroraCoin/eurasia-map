@@ -98,25 +98,22 @@ describe('the dock in a save', () => {
     throw new Error('the map has no coast');
   })();
 
-  it('keeps both cells of a pier', () => {
+  it('drops the second cell a 0.2.x pier still carries', () => {
     const game = fresh();
     const raw = JSON.parse(JSON.stringify(game)) as Record<string, unknown>;
-    raw.docks = { [String(coast.land)]: { side: 0, sea: coast.sea } };
+    raw.docks = { [String(coast.land)]: { side: 0, sea: coast.sea, kind: 'dock' } };
     const parsed = parseChess(raw, ctx);
-    expect(parsed?.docks[String(coast.land)]).toEqual({
-      side: 0,
-      sea: coast.sea,
-      kind: 'dock',
-    });
+    // The harbour is one cell now: the water it used to reach into is not stored.
+    expect(parsed?.docks[String(coast.land)]).toEqual({ side: 0 });
+    expect(parsed?.docks[String(coast.land)]).not.toHaveProperty('sea');
   });
 
-  it('widens a 0.1.4 dock, which had one cell and a bare owner', () => {
+  it('reads a 0.1.4 dock, which was a bare owner on one cell', () => {
     const game = fresh();
     const raw = JSON.parse(JSON.stringify(game)) as Record<string, unknown>;
     raw.docks = { [String(coast.land)]: 1 };
     const parsed = parseChess(raw, ctx);
-    expect(parsed?.docks[String(coast.land)]?.side).toBe(1);
-    expect(parsed?.docks[String(coast.land)]?.sea).toBeGreaterThanOrEqual(0);
+    expect(parsed?.docks[String(coast.land)]).toEqual({ side: 1 });
   });
 
   it('turns a 0.1.7 moored ship into a ship at sea', () => {

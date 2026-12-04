@@ -12,12 +12,10 @@ data: Natural Earth coastlines and ETOPO 2022 elevations.
   because the same cell count over a third of the ground is a coarser picture; each grid is
   sized to hold its target at very nearly the real coastline (IoU 0.98-0.99).
 
-`models/dock.glb` is `Port_FirstAge_Level1` from the Quaternius Ultimate Fantasy RTS pack
-(CC0).
-
-A dock is two cells — the shore and the water it reaches into — and the port model lies
-across the shoreline. `models/ship.glb` is a ship: 700 coins, launched from a dock, painted in its side's
-colour, sailing five cells a turn and firing two.
+A dock is one coastal cell and is drawn in code (`render/dock.ts`) — a timber wharf, a
+shed and a crane — while the real harbour waits for a model, so there is no file to fetch
+and nothing to cache-bust. `models/ship.glb` is a ship: 700 coins, launched from the water
+beside a dock, painted in its side's colour, sailing five cells a turn and firing two.
 
 The panel offers four settings — map, size (hidden in chess, the board is always 1600),
 quality and theme. Everything else is a decision: chess is the game, the relief is raised,

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { PieceKind } from '@eurasia/shared';
+import { createDockGeometry } from './dock';
 
 /**
  * Chess pieces, built as turned solids.
@@ -21,8 +22,6 @@ export interface UnitInstance {
   readonly role: UnitRole;
   readonly side: 0 | 1;
   readonly cell: number;
-  /** A dock only: the water cell its pier reaches into. */
-  readonly sea?: number;
 }
 
 type Profile = readonly (readonly [number, number])[];
@@ -241,24 +240,10 @@ function build(role: UnitRole): THREE.BufferGeometry {
       break;
     }
 
-    case 'dock': {
-      // The fallback when models/dock.glb is missing: a plank deck on four posts,
-      // low enough that a piece standing behind it still reads.
-      const deck = new THREE.BoxGeometry(0.8, 0.06, 0.9);
-      deck.translate(0, 0.16, 0);
-      parts.push(deck);
-      for (const [dx, dz] of [
-        [0.32, 0.36],
-        [-0.32, 0.36],
-        [0.32, -0.36],
-        [-0.32, -0.36],
-      ] as const) {
-        const post = new THREE.CylinderGeometry(0.04, 0.045, 0.2, 8);
-        post.translate(dx, 0.1, dz);
-        parts.push(post);
-      }
+    case 'dock':
+      // The harbour is procedural (see render/dock.ts): one cell, one silhouette.
+      parts.push(createDockGeometry());
       break;
-    }
 
     case 'rocket': {
       // The fallback when models/rocket.glb is missing: a squat base with a tube

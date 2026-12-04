@@ -43,12 +43,13 @@ export interface Ship {
   readonly cell: number;
 }
 
-/** A pier: the land cell is the key, and `sea` is the water it reaches into. */
+/**
+ * A dock: one coastal cell, owned by a side. It used to span two cells — the shore and
+ * the water it reached into — and carried a `sea` field for the second one; that is gone,
+ * and a save that still has the field simply loses it on load.
+ */
 export interface Dock {
   readonly side: Side;
-  readonly sea: number;
-  /** A harbour building, or a moored ship. Ships are on trial: no sailing yet. */
-  readonly kind?: 'dock' | 'ship';
 }
 
 export interface ChessState {

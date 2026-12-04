@@ -3,7 +3,6 @@ import { hash01, hashString } from '../rng';
 import {
   buildSpots,
   cannonTargets,
-  dockSeaSpot,
   dockSpots,
   legalTargets,
   neighbours,
@@ -609,11 +608,9 @@ export function chessReduce(
       if (!dockSpots(state, ctx).includes(cmd.cell)) return reject(state, 'not_coastal');
       const coins: [number, number] = [state.coins[0], state.coins[1]];
       coins[state.turn] -= cost;
-      // The pier reaches into the open water beside it, chosen once and stored: the
-      // picture and the rules have to agree on which cell that is.
-      const sea = dockSeaSpot(state, ctx, cmd.cell);
-      if (sea === null) return reject(state, 'not_coastal');
-      const built: Dock = { side: state.turn, sea, kind: 'dock' };
+      // One cell, on the shore. The water beside it is a fact of the map, not a field to
+      // store: ships launch from whatever berths this harbour still has.
+      const built: Dock = { side: state.turn };
       const docks: Record<string, Dock> = { ...state.docks, [String(cmd.cell)]: built };
       events.push({ t: 'dockBuilt', cell: cmd.cell, side: state.turn, cost });
       const next = endTurn({ ...state, docks, coins }, ctx, events, null);

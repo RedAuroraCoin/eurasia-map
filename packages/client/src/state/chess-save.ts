@@ -184,23 +184,33 @@ export function parseChess(raw: unknown, ctx: ChessCtx): ChessState | null {
       if (!Number.isInteger(cell) || cell < 0 || cell >= ctx.cellCount) return null;
       if (!ctx.isLand(cell)) return null;
 
+      // A dock is one coastal cell: no water neighbour, no harbour.
+      const coastal = seaNeighbour(cell, ctx, seaLevelForRound(round, ctx)) !== null;
+
       if (isSide(value)) {
-        const sea = seaNeighbour(cell, ctx, seaLevelForRound(round, ctx));
-        if (sea === null) return null;
-        dockMap[key] = { side: value, sea };
+        if (!coastal) return null;
+        dockMap[key] = { side: value };
         continue;
       }
       if (!isRecord(value)) return null;
       const { side, sea, kind } = value;
       if (!isSide(side)) return null;
-      if (!isNumber(sea) || !Number.isInteger(sea) || sea < 0 || sea >= ctx.cellCount) return null;
-      if (sea === cell) return null;
+      // Files from 0.1.5 to 0.2.x stored the water cell the pier reached into. The
+      // field is still read — a moored ship from 0.1.7 needs it — and then dropped,
+      // because a dock no longer owns a second cell.
+      if (sea !== undefined) {
+        if (!isNumber(sea) || !Number.isInteger(sea) || sea < 0 || sea >= ctx.cellCount)
+          return null;
+        if (sea === cell) return null;
+      }
       if (kind !== undefined && kind !== 'dock' && kind !== 'ship') return null;
       if (kind === 'ship') {
-        moored.push({ side, cell: sea });
+        if (sea === undefined) return null;
+        moored.push({ side, cell: sea as number });
         continue;
       }
-      dockMap[key] = { side, sea, kind: 'dock' };
+      if (!coastal) return null;
+      dockMap[key] = { side };
     }
   }
 

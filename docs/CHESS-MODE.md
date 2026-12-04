@@ -196,26 +196,23 @@ rule towers and rocket bases follow. It used to be buildable anywhere on the coa
 made the harbour a free-floating outpost, so the king now has to walk to the water it is
 digging into.
 
-A pier is **two cells**: the land it is built from, and the water cell it reaches into.
-The water is picked when the dock is built — straight out of the shore first, then the
-cell with the most water around it — and stored, so the rules and the picture agree. Two
-piers never share the same water.
+A dock is **one cell**: the coastal land it stands on. It used to span two cells — the
+shore and the water it reached into, with that water stored in the dock — and 0.3.0 cut it
+back. The water is still required (a harbour without water is a shed in a field), but it is
+a fact of the map rather than half the building, so two docks may stand side by side on the
+same quay.
 
-Where it stands is a rendering decision with a measured reason. The coast of this map is a
-step, not a beach: on the 1600-cell board the land beside the water is 1.4 to 2.6 units
-above the sea, while the port model is 1.4 tall. A deck laid across the middle of that
-step is either buried in the bank or hanging two units over the water. So the pier leans
-out from the shore (`DOCK_LEAN` 0.35) and rides just above the waterline (`DOCK_LIFT`
-0.15): its land end disappears into the bank, the deck and the warehouse stand clear, and
-the pilings are under the sea where they belong.
+The model is procedural, in `render/dock.ts`: a timber deck on four pilings, a shed with a
+pitched roof, and a crane with a crate on the hook — about 150 triangles, fitted to one cell
+and under a unit tall. It is a placeholder while the real harbour waits for a model; the
+11 830-triangle port it replaces was a whole town block squeezed into one square.
 
 - it is a structure like a tower: it blocks a piece of its own side, an enemy can take it
   by landing on it, and a rocket inside the zone rolls for it by the same odds
 - it **drowns first**: it stands on the very edge of the water, so the round the tide
   covers its cell it is gone, and the drowned report counts it
-- the model is `Port_FirstAge_Level1` from the Quaternius Ultimate Fantasy RTS pack
-  (CC0, 3,364 triangles): a harbour with a warehouse on it. Without `models/dock.glb` a
-  procedural plank deck stands in, so a missing file cannot break the board
+- nothing is fetched to draw it: the dock is geometry, so a slow network cannot leave a
+  hole in the coast and there is no stale `dock.glb` to cache-bust
 
 The rule is the coast itself, not a radius: `dockSpots()` walks the board, keeps dry land
 with a water neighbour, and rejects anything occupied, built on, or under lava.
@@ -223,8 +220,8 @@ with a water neighbour, and rejects anything occupied, built on, or under lava.
 ## Ships
 
 A **Ship** button sits next to the dock. It costs **700**, and it is launched from a dock
-you already own: pick the berth water beside the dock, or the water next to that berth when
-the berth itself is taken. No dock, no ship (`no_dock`).
+you already own: any water cell next to one of your harbours is a slipway. No dock, no ship
+(`no_dock`).
 
 A ship is painted in its side's colour — amber or blue — rather than the light lean a
 castle gets (`SHIP_TINT_STRENGTH` 0.7 against 0.25): at cell scale the hull and the sails

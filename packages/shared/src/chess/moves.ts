@@ -190,40 +190,13 @@ export function buildSpots(state: ChessState, ctx: ChessCtx): number[] {
 }
 
 /**
- * The water cell a new pier at `cell` would reach into, or null when there is none.
- *
- * A pier is two cells: the land it is built from and the water it stands in. A straight
- * pier beats a diagonal one, so orthogonal water is preferred; among those, the cell
- * with the most water around it wins — open sea rather than a puddle in a lagoon — and
- * the lowest index breaks the tie, so the same board always builds the same pier.
- */
-export function dockSeaSpot(state: ChessState, ctx: ChessCtx, cell: number): number | null {
-  const used = new Set(Object.values(state.docks).map((dock) => dock.sea));
-  const { row, col } = spotOf(cell, ctx.cols);
-  let best: number | null = null;
-  let bestScore = -1;
-  for (const next of neighbours(cell, ctx)) {
-    if (!isWater(next, state, ctx)) continue;
-    if (used.has(next)) continue;
-    const spot = spotOf(next, ctx.cols);
-    // Straight out of the shore reads as a pier; a diagonal one reads as a mistake.
-    const straight = spot.row === row || spot.col === col ? 10 : 0;
-    const score =
-      straight + neighbours(next, ctx).filter((around) => isWater(around, state, ctx)).length;
-    if (score > bestScore || (score === bestScore && (best === null || next < best))) {
-      best = next;
-      bestScore = score;
-    }
-  }
-  return best;
-}
-
-/**
  * Coastal cells the king may dig a dock into: its own neighbours, dry, with open water
- * beside them, empty, no lava, and no second pier sharing that water.
+ * beside them, empty and no lava.
  *
- * A dock used to go anywhere on the coast; now the king has to stand beside the berth it
- * is building, the same rule towers and rocket bases already follow.
+ * The king has to stand beside the harbour it is building, the same rule towers and
+ * rocket bases already follow. Water is still required — a harbour without water is a
+ * shed in a field — but it is no longer part of the building: the dock occupies exactly
+ * the one cell it is built on.
  */
 export function dockSpots(state: ChessState, ctx: ChessCtx): number[] {
   const king = state.pieces.find((p) => p.side === state.turn && p.kind === 'king');
@@ -239,21 +212,20 @@ export function dockSpots(state: ChessState, ctx: ChessCtx): number[] {
       state.docks[String(cell)] !== undefined
     )
       return false;
-    // No open water left beside it: a pier there would stand on dry land.
-    return dockSeaSpot(state, ctx, cell) !== null;
+    return true;
   });
 }
 
 /**
- * Water a ship may be launched into: the berth beside one of the side's own docks, or the
- * water next to that berth when the berth itself is taken. No dock, no ship.
+ * Water a ship may be launched into: the water around one of the side's own docks. No
+ * dock, no ship — a harbour is where ships come from.
  */
 export function shipSpots(state: ChessState, ctx: ChessCtx): number[] {
   const taken = new Set(state.ships.map((ship) => ship.cell));
   const out = new Set<number>();
-  for (const dock of Object.values(state.docks)) {
+  for (const [key, dock] of Object.entries(state.docks)) {
     if (dock.side !== state.turn) continue;
-    for (const cell of [dock.sea, ...neighbours(dock.sea, ctx)]) {
+    for (const cell of neighbours(Number(key), ctx)) {
       if (taken.has(cell)) continue;
       if (!isWater(cell, state, ctx)) continue;
       out.add(cell);
