@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { DOCK_DECK_Y, DOCK_HEIGHT, DOCK_SIZE, createDockGeometry } from './dock';
+import { unitGeometry } from './pieces';
 
 /**
  * The dock is geometry, so it can be measured without a GPU: it fits one cell, it stands
@@ -57,6 +58,22 @@ describe('procedural dock', () => {
       );
     }
     expect(seen.size).toBeGreaterThan(3);
+  });
+
+  it('survives the piece scale the scene applies', () => {
+    // The scene draws `unitGeometry('dock')`, not `createDockGeometry()`: every piece is
+    // built in piece units and scaled by PIECE_SCALE once. Measured raw, the harbour
+    // looked fine and still covered a 2x2 block of the board.
+    const drawn = unitGeometry('dock');
+    drawn.computeBoundingBox();
+    const box = drawn.boundingBox as THREE.Box3;
+    const drawnSize = new THREE.Vector3();
+    box.getSize(drawnSize);
+    expect(drawnSize.x).toBeLessThanOrEqual(1);
+    expect(drawnSize.z).toBeLessThanOrEqual(1);
+    expect(drawnSize.x).toBeGreaterThan(0.5);
+    expect(drawnSize.z).toBeGreaterThan(0.5);
+    expect(box.max.y).toBeLessThanOrEqual(DOCK_HEIGHT + 0.001);
   });
 
   it('is a placeholder, not a port: a few hundred triangles', () => {

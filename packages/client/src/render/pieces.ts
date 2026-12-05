@@ -229,21 +229,31 @@ function build(role: UnitRole): THREE.BufferGeometry {
 
     case 'ship': {
       // The fallback when models/ship.glb is missing: a hull with a mast, low and long.
+      // Authored in cells like the dock, so it has to undo PIECE_SCALE as well — a ship
+      // two cells long is a raft.
       const hull = new THREE.CylinderGeometry(0.16, 0.22, 0.9, 8);
       hull.rotateZ(Math.PI / 2);
       hull.scale(1, 0.55, 1);
       hull.translate(0, 0.14, 0);
-      parts.push(hull);
       const mast = new THREE.CylinderGeometry(0.025, 0.03, 0.6, 6);
       mast.translate(0, 0.45, 0);
-      parts.push(mast);
+      const scale = 1 / PIECE_SCALE;
+      hull.scale(scale, scale, scale);
+      mast.scale(scale, scale, scale);
+      parts.push(hull, mast);
       break;
     }
 
-    case 'dock':
-      // The harbour is procedural (see render/dock.ts): one cell, one silhouette.
-      parts.push(createDockGeometry());
+    case 'dock': {
+      // The harbour is authored in **cells** (render/dock.ts), while everything else in
+      // this file is authored in piece units and scaled by PIECE_SCALE at the end — the
+      // pieces were specks otherwise. A dock built at 0.9 and then multiplied by 2.4 is
+      // a 2x2 block of the board, which is exactly how it looked, so undo the scale here.
+      const dock = createDockGeometry();
+      dock.scale(1 / PIECE_SCALE, 1 / PIECE_SCALE, 1 / PIECE_SCALE);
+      parts.push(dock);
       break;
+    }
 
     case 'rocket': {
       // The fallback when models/rocket.glb is missing: a squat base with a tube
