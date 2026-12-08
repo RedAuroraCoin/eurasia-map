@@ -14,7 +14,7 @@ import {
 import { createCastleGeometry, towerFromCastle } from './castle';
 import { createKingGeometry } from './king';
 import { createStormLook, type StormLook } from './storm-look';
-import { loadSideModels } from './model';
+import { loadRawModel, loadSideModels, normalizeWhiteShip, SHIP_WHITE_MODEL_URL } from './model';
 import { createRocketGeometry } from './rocket';
 import { FIRE_PARTS, HALO_OUTER, firePartY } from './fire';
 import { blastFrame } from './blast';
@@ -320,6 +320,24 @@ export class Scene3D implements View {
   }
 
   /**
+   * The white side's ship, fetched once. The black side stays procedural, so only one
+   * file has to load, and a missing file costs one fleet its detail rather than the game.
+   */
+  private loadWhiteShipOnce(): void {
+    if (this.whiteShipRequested) return;
+    this.whiteShipRequested = true;
+    void loadRawModel(SHIP_WHITE_MODEL_URL).then((geometry) => {
+      if (!geometry) return;
+      this.whiteShipGeometry?.dispose();
+      this.whiteShipGeometry = normalizeWhiteShip(geometry);
+      this.whiteShipGeometry.computeBoundingBox();
+      if (this.lastUnits.some((unit) => unit.role === 'ship' && unit.side === 0)) {
+        this.setUnits(this.lastUnits);
+      }
+    });
+  }
+
+  /**
    * The reach of a rocket base, as a warm pool that fades with distance: bright at
    * the base, embers at the edge of its range. Additive, so it reads as light on the
    * ground rather than paint, and one instanced mesh, so a 15x15 field is one draw.
@@ -409,6 +427,9 @@ export class Scene3D implements View {
     null,
   ];
   private lastUnits: readonly UnitInstance[] = [];
+  /** The white fleet's ship, fetched once. Null keeps the procedural hull. */
+  private whiteShipGeometry: THREE.BufferGeometry | null = null;
+  private whiteShipRequested = false;
   /** The rocket base is built in code, one geometry per side, cached. */
   private rocketGeometries: [THREE.BufferGeometry | null, THREE.BufferGeometry | null] = [
     null,
@@ -1073,6 +1094,7 @@ export class Scene3D implements View {
     if (units.some((unit) => unit.role === 'tower' || unit.role === 'rocket')) {
       this.loadCustomModelOnce();
     }
+    if (units.some((unit) => unit.role === 'ship' && unit.side === 0)) this.loadWhiteShipOnce();
     for (const mesh of this.unitMeshes) {
       this.scene.remove(mesh);
       (mesh.material as THREE.Material).dispose();
@@ -1101,7 +1123,9 @@ export class Scene3D implements View {
       // A dock and a ship are procedural (unitGeometry) but painted in their own colours,
       // so they need the vertex-colour material the loaded models get — without it they
       // would be one flat square of the owner's colour.
-      const model = castle ?? rocket;
+      // The white fleet sails a model; the black fleet keeps its procedural hull.
+      const ship = first.role === 'ship' && first.side === 0 ? this.whiteShipGeometry : null;
+      const model = castle ?? rocket ?? ship;
       const painted = model !== null || first.role === 'dock' || first.role === 'ship';
       // A ship is white or black *by design*, so it takes no tint at all: any lean towards
       // the owner colour would blur the one thing that tells the fleets apart.
@@ -1109,10 +1133,14 @@ export class Scene3D implements View {
         painted && first.role !== 'ship' ? buildingTint(first.side, MODEL_TINT_STRENGTH) : null;
       const material = new THREE.MeshLambertMaterial({
         // A tinted model keeps its own palette: only a light lean towards the
-        // owner's colour, the same rule the buildings follow.
-        color: tint
-          ? new THREE.Color(tint[0] / 255, tint[1] / 255, tint[2] / 255)
-          : new THREE.Color(unitColour(first.role, first.side)),
+        // owner's colour, the same rule the buildings follow. A ship is left white: its
+        // hull is already the side's colour, and a warm multiply would yellow the ivory.
+        color:
+          first.role === 'ship'
+            ? new THREE.Color(1, 1, 1)
+            : tint
+              ? new THREE.Color(tint[0] / 255, tint[1] / 255, tint[2] / 255)
+              : new THREE.Color(unitColour(first.role, first.side)),
         vertexColors: painted,
       });
       const mesh = new THREE.InstancedMesh(
@@ -1724,6 +1752,8 @@ export class Scene3D implements View {
       (this.lavaMesh.material as THREE.Material).dispose();
       this.lavaMesh = null;
     }
+    this.whiteShipGeometry?.dispose();
+    this.whiteShipGeometry = null;
     this.composer?.dispose();
     this.composer = null;
     this.bloom = null;
