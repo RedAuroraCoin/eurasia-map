@@ -1,6 +1,6 @@
 {
   "name": "eurasia",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "private": true,
   "type": "module",
   "description": "Eurasia Map — a grid-map game that grows into a strategy game",
@@ -22,7 +22,8 @@
     "test:watch": "vitest",
     "lint": "node tools/check-imports.mjs && prettier --check .",
     "check": "npm run typecheck && npm run lint && npm run test && npm run build",
-    "data": "python3 tools/terrain/prepare.py"
+    "data": "python3 tools/terrain/prepare.py",
+    "model:check": "node tools/check-model.mjs"
   },
   "devDependencies": {
     "@shaderfrog/glsl-parser": "7.0.1",

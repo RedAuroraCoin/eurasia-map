@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { describe, expect, it } from 'vitest';
-import { loadBuildingModel, mergeObject, normalizeToUnitBox } from './model';
+import { loadBuildingModel, mergeObject, normalizeToUnitBox, sanitiseGeometry } from './model';
 
 /**
  * Node has no FileReader; GLTFExporter uses one to pack the binary chunk. This
@@ -122,6 +122,65 @@ describe('custom model pipeline', () => {
     } finally {
       globalThis.fetch = original;
     }
+  });
+
+  it('drops the degenerate faces that would turn the screen black', () => {
+    // A real model that arrived with two vertices in the same place: the face has no
+    // plane, its normal is 0/0, and a NaN normal reaches the glow pass. There it is not a
+    // wrong pixel but a wrong frame — bloom blurs the buffer, and the whole screen goes
+    // black with nothing in the console.
+    const positions = new Float32Array([
+      // a good triangle
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      1,
+      0,
+      // a degenerate one: two vertices coincide
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      1,
+      1,
+      1,
+      // a triangle with a NaN in it
+      0,
+      0,
+      2,
+      Number.NaN,
+      0,
+      2,
+      1,
+      1,
+      2,
+    ]);
+    const colours = new Float32Array(9 * 3).fill(0.5);
+    colours[3] = Number.NaN; // a NaN colour must not survive either
+    const source = new THREE.BufferGeometry();
+    source.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    source.setAttribute('color', new THREE.BufferAttribute(colours, 3));
+
+    const clean = sanitiseGeometry(source);
+    const cleanPositions = clean.getAttribute('position');
+    expect(cleanPositions.count).toBe(3); // one triangle left of three
+
+    for (const name of ['position', 'normal', 'color']) {
+      const attribute = clean.getAttribute(name);
+      expect(attribute, name).toBeDefined();
+      for (let i = 0; i < attribute.array.length; i++) {
+        expect(Number.isFinite(attribute.array[i]), `${name}[${i}]`).toBe(true);
+      }
+    }
+    // Normals are recomputed for what is left, so the survivor is lit.
+    expect(clean.getAttribute('normal').getY(0)).toBeCloseTo(0, 5);
+    expect(clean.getAttribute('normal').getZ(0)).toBeCloseTo(1, 5);
   });
 
   it('survives a real GLB round trip', async () => {

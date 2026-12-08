@@ -1,0 +1,208 @@
+#!/usr/bin/env node
+/**
+ * Check a model against docs/MODEL-SPEC.md before it ships.
+ *
+ *   node tools/check-model.mjs packages/client/public/models/castle-a.glb
+ *   node tools/check-model.mjs models/*.glb      # several at once
+ *
+ * It loads the file the way the client does — GLTFLoader, every mesh merged into one
+ * geometry, colours read from vertices or the material — and reports what would arrive on
+ * the board. Exit code is 1 if anything would break.
+ */
+import { existsSync, readFileSync } from 'node:fs';
+import { basename } from 'node:path';
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+
+/**
+ * Budgets are set around the two castles that ship today (146 KB, 1 545 triangles), so the
+ * reference models pass cleanly and anything twice their weight gets a warning rather than
+ * a lecture. The hard limits are what a phone can still draw eight hundred times.
+ */
+const BUDGET = {
+  bytes: 500 * 1024,
+  bytesWarn: 200 * 1024,
+  triangles: 8000,
+  trianglesWarn: 3000,
+  meshes: 32,
+  materials: 8,
+};
+
+const lines = [];
+const add = (level, text) => lines.push({ level, text });
+
+function flatten(geometry) {
+  const out = new THREE.BufferGeometry();
+  const position = geometry.getAttribute('position');
+  out.setAttribute('position', position);
+  const normal = geometry.getAttribute('normal');
+  if (normal) out.setAttribute('normal', normal);
+  const color = geometry.getAttribute('color');
+  if (color) out.setAttribute('color', color);
+  if (!out.getAttribute('normal')) out.computeVertexNormals();
+  return out;
+}
+
+async function check(path) {
+  lines.length = 0;
+  let failed = false;
+  const fail = (text) => {
+    failed = true;
+    add('FAIL', text);
+  };
+  const warn = (text) => add('WARN', text);
+  const ok = (text) => add('OK', text);
+
+  if (!existsSync(path)) {
+    add('FAIL', 'file not found');
+    return { failed: true };
+  }
+
+  const buffer = readFileSync(path);
+  ok(`${(buffer.byteLength / 1024).toFixed(1)} KB`);
+  if (buffer.byteLength > BUDGET.bytes) fail(`over ${BUDGET.bytes / 1024} KB`);
+  else if (buffer.byteLength > BUDGET.bytesWarn)
+    warn('large; a heavy model is loaded once but drawn everywhere');
+
+  if (buffer.subarray(0, 4).toString('ascii') !== 'glTF')
+    fail('not a binary glTF (the first four bytes are not "glTF")');
+
+  // The JSON chunk tells us things the loader quietly ignores.
+  const jsonLength = buffer.readUInt32LE(12);
+  let json = null;
+  try {
+    json = JSON.parse(buffer.subarray(20, 20 + jsonLength).toString('utf8'));
+  } catch {
+    warn('could not read the JSON chunk');
+  }
+  if (json) {
+    if ((json.extensionsRequired ?? []).length > 0) {
+      fail(`required extensions: ${json.extensionsRequired.join(', ')} — no decoder is registered`);
+    }
+    if ((json.textures ?? []).length > 0)
+      fail('has textures: the pipeline reads vertex colours only');
+    if ((json.images ?? []).length > 0)
+      fail('has image files: use a single self-contained .glb with colours baked in');
+    if ((json.animations ?? []).length > 0) warn('has animations: they are ignored');
+    if ((json.skins ?? []).length > 0)
+      warn('is skinned: bones are ignored, the rest pose is what ships');
+    if ((json.buffers ?? []).some((b) => b.uri))
+      fail('buffers are external: export one .glb, not .gltf + .bin');
+  }
+
+  let gltf;
+  try {
+    const bytes = new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength);
+    gltf = await new GLTFLoader().parseAsync(bytes.slice().buffer, '');
+  } catch (error) {
+    add('FAIL', `the loader refused it: ${error?.message ?? error}`);
+    return { failed: true };
+  }
+
+  const parts = [];
+  let triangles = 0;
+  let meshes = 0;
+  let missingNormals = 0;
+  let withColour = 0;
+  const materials = new Set();
+  gltf.scene.updateWorldMatrix(true, true);
+  gltf.scene.traverse((object) => {
+    if (!object.isMesh) return;
+    meshes++;
+    const material = Array.isArray(object.material) ? object.material[0] : object.material;
+    if (material) materials.add(`${material.type}:${material.color?.getHexString?.() ?? '?'}`);
+    const geometry = object.geometry;
+    const position = geometry.getAttribute('position');
+    if (!position) {
+      fail('a mesh has no position attribute');
+      return;
+    }
+    triangles += (geometry.getIndex() ? geometry.getIndex().count : position.count) / 3;
+    if (!geometry.getAttribute('normal')) missingNormals++;
+    if (geometry.getAttribute('color')) withColour++;
+    const part = flatten(geometry);
+    if (part.getIndex()) part.toNonIndexed();
+    part.applyMatrix4(object.matrixWorld);
+    parts.push(part);
+  });
+
+  if (meshes === 0) fail('no meshes');
+  ok(`${meshes} meshes, ${Math.round(triangles)} triangles, ${materials.size} material colour(s)`);
+  if (triangles > BUDGET.triangles) fail(`over ${BUDGET.triangles} triangles`);
+  else if (triangles > BUDGET.trianglesWarn) warn('heavy for something drawn as an instance');
+  if (meshes > BUDGET.meshes)
+    warn(`over ${BUDGET.meshes} meshes; they merge, but the file is doing a lot`);
+  if (materials.size > BUDGET.materials)
+    warn(`${materials.size} material colours; keep the palette small`);
+
+  if (missingNormals === meshes)
+    warn(
+      'no normals anywhere: they are computed, which is right for flat art and wrong for smooth curves',
+    );
+  else if (missingNormals > 0) warn(`${missingNormals} of ${meshes} meshes have no normals`);
+  else ok('normals present');
+
+  if (withColour === meshes) ok('colours are on the vertices');
+  else if (withColour > 0)
+    warn('some meshes have vertex colours and some do not; the rest take the material colour');
+  else ok('no vertex colours: the material colour is used (one flat colour per mesh)');
+
+  const merged = mergeGeometries(parts, false);
+  for (const part of parts) part.dispose();
+  if (!merged) {
+    fail(
+      'the meshes cannot be merged (mixed attributes) — this is the failure that leaves no model at all',
+    );
+    return { failed };
+  }
+
+  const position = merged.getAttribute('position');
+  let bad = 0;
+  for (const name of ['position', 'normal', 'color']) {
+    const attribute = merged.getAttribute(name);
+    if (!attribute) continue;
+    for (let i = 0; i < attribute.array.length; i++) {
+      if (!Number.isFinite(attribute.array[i])) bad++;
+    }
+  }
+  if (bad > 0)
+    fail(`${bad} non-finite values in the merged geometry (NaN vertices draw as nothing)`);
+  else ok('no NaN in position, normal or colour');
+
+  merged.computeBoundingBox();
+  const box = merged.boundingBox;
+  const size = new THREE.Vector3();
+  box.getSize(size);
+  const axis = ['x', 'y', 'z'];
+  const longest = axis[[size.x, size.y, size.z].indexOf(Math.max(size.x, size.y, size.z))];
+  add(
+    'INFO',
+    `size ${size.x.toFixed(2)} x ${size.y.toFixed(2)} x ${size.z.toFixed(2)}, longest axis ${longest}, bottom at y=${box.min.y.toFixed(2)}`,
+  );
+  if (longest !== 'x' && longest !== 'y')
+    warn(
+      'the long axis is z: the placement assumes a model faces +x (ships) or stands up (buildings)',
+    );
+
+  if (size.x < 1e-6 || size.y < 1e-6 || size.z < 1e-6)
+    fail('a zero-thickness bounding box: the model is flat in one axis');
+
+  return { failed };
+}
+
+const args = process.argv.slice(2);
+if (args.length === 0) {
+  console.log('usage: node tools/check-model.mjs <model.glb> [...]');
+  process.exit(2);
+}
+
+let anyFailed = false;
+for (const path of args) {
+  console.log(`\n${basename(path)}`);
+  const { failed } = await check(path);
+  anyFailed ||= failed;
+  for (const line of lines) console.log(`  ${line.level.padEnd(4)} ${line.text}`);
+  console.log(`  ${failed ? 'FAILED' : 'PASSED'}`);
+}
+process.exit(anyFailed ? 1 : 0);

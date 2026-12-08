@@ -42,16 +42,10 @@ const scratch = new THREE.Color();
  * skin weights; merging geometries with mismatched attributes throws.
  */
 function flatten(geometry: THREE.BufferGeometry, materialHex: string | null): THREE.BufferGeometry {
-  const out = new THREE.BufferGeometry();
-  out.setAttribute('position', geometry.getAttribute('position'));
-
-  const normal = geometry.getAttribute('normal');
-  if (normal) out.setAttribute('normal', normal);
-
-  const color = geometry.getAttribute('color');
-  if (color) {
-    out.setAttribute('color', color);
-  } else {
+  // Clean first, paint second: a dropped face must not leave its colour behind, and the
+  // normals the sanitiser computes are the ones that survive to the GPU.
+  const out = sanitiseGeometry(geometry);
+  if (!out.getAttribute('color')) {
     scratch.set(materialHex ?? DEFAULT_HEX);
     const count = out.getAttribute('position').count;
     const colors = new Float32Array(count * 3);
@@ -62,8 +56,6 @@ function flatten(geometry: THREE.BufferGeometry, materialHex: string | null): TH
     }
     out.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   }
-
-  if (!out.getAttribute('normal')) out.computeVertexNormals();
   return out;
 }
 
@@ -71,6 +63,76 @@ function materialHex(mesh: THREE.Mesh): string | null {
   const material = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
   const color = (material as THREE.MeshStandardMaterial | undefined)?.color;
   return color ? `#${color.getHexString()}` : null;
+}
+
+/**
+ * Drop the triangles no renderer can survive.
+ *
+ * A model can arrive with degenerate faces — two vertices in the same place, a zero-length
+ * edge. Their face normal is `0/0`, `computeVertexNormals` writes NaN into the normal
+ * buffer, and NaN in a fragment is not a wrong colour: it is a colour that propagates. With
+ * the glow pass always on, one NaN pixel is blurred across the whole HDR buffer and the
+ * screen goes black with nothing in the console. That is not a hypothetical: a supplied
+ * ship had ten such faces and 63 NaN normals.
+ *
+ * So every mesh is filtered here — non-finite positions and zero-area triangles are
+ * dropped, colours are clamped, normals are recomputed for what is left — and a broken
+ * model loses a few faces instead of the whole picture.
+ */
+export function sanitiseGeometry(source: THREE.BufferGeometry): THREE.BufferGeometry {
+  const flat = source.index ? source.toNonIndexed() : source;
+  const position = flat.getAttribute('position');
+  const colors = flat.getAttribute('color');
+  if (!position) return new THREE.BufferGeometry();
+
+  const keep: number[] = [];
+  const at = (vertex: number, axis: number): number =>
+    axis === 0 ? position.getX(vertex) : axis === 1 ? position.getY(vertex) : position.getZ(vertex);
+  const finite = (vertex: number): boolean =>
+    Number.isFinite(at(vertex, 0)) &&
+    Number.isFinite(at(vertex, 1)) &&
+    Number.isFinite(at(vertex, 2));
+
+  for (let i = 0; i + 2 < position.count; i += 3) {
+    if (!finite(i) || !finite(i + 1) || !finite(i + 2)) continue;
+    // |AB x AC| is twice the area: zero means the face has no plane to be lit by.
+    const ux = at(i + 1, 0) - at(i, 0);
+    const uy = at(i + 1, 1) - at(i, 1);
+    const uz = at(i + 1, 2) - at(i, 2);
+    const vx = at(i + 2, 0) - at(i, 0);
+    const vy = at(i + 2, 1) - at(i, 1);
+    const vz = at(i + 2, 2) - at(i, 2);
+    const nx = uy * vz - uz * vy;
+    const ny = uz * vx - ux * vz;
+    const nz = ux * vy - uy * vx;
+    if (!Number.isFinite(nx) || !Number.isFinite(ny) || !Number.isFinite(nz)) continue;
+    if (Math.hypot(nx, ny, nz) < 1e-9) continue;
+    keep.push(i, i + 1, i + 2);
+  }
+
+  const out = new THREE.BufferGeometry();
+  const positions = new Float32Array(keep.length * 3);
+  keep.forEach((vertex, index) => {
+    positions[index * 3] = at(vertex, 0);
+    positions[index * 3 + 1] = at(vertex, 1);
+    positions[index * 3 + 2] = at(vertex, 2);
+  });
+  out.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+
+  if (colors) {
+    const painted = new Float32Array(keep.length * 3);
+    keep.forEach((vertex, index) => {
+      for (let axis = 0; axis < 3; axis++) {
+        const value =
+          axis === 0 ? colors.getX(vertex) : axis === 1 ? colors.getY(vertex) : colors.getZ(vertex);
+        painted[index * 3 + axis] = Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 1;
+      }
+    });
+    out.setAttribute('color', new THREE.BufferAttribute(painted, 3));
+  }
+
+  out.computeVertexNormals();
+  return out;
 }
 
 /**
@@ -84,8 +146,7 @@ export function mergeObject(root: THREE.Object3D): THREE.BufferGeometry | null {
   root.traverse((object) => {
     const mesh = object as THREE.Mesh;
     if (!mesh.isMesh || !mesh.geometry) return;
-    const flat = flatten(mesh.geometry, materialHex(mesh));
-    const part = flat.index ? flat.toNonIndexed() : flat;
+    const part = flatten(mesh.geometry, materialHex(mesh));
     part.applyMatrix4(mesh.matrixWorld);
     parts.push(part);
   });
