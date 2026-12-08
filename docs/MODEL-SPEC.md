@@ -53,8 +53,8 @@ A file that breaks any of these is either rejected (no model at all) or quietly 
 
 ## Budgets
 
-These come from the two castles that ship today (146 KB / 1 545 triangles), so the reference
-models pass cleanly.
+These come from the models that ship today — the castles (146 KB / 1 545 triangles) and the
+white ship (133 KB / 3 281 triangles, 153 meshes) — so the references pass cleanly.
 
 - **≤ 500 KB** per file (warning above 200 KB) — it is loaded once, but a phone pays for it
 - **≤ 8 000 triangles** (warning above 3 000) — it is drawn once per instance on the board
@@ -76,6 +76,8 @@ models pass cleanly.
 ## Naming and wiring
 
 - Path: `packages/client/public/models/<role>.glb` or `<role>-<variant>.glb`, lowercase.
+  The shipped white ship is `ship-white.glb`; a file authored along the wrong axis is
+  turned in its fit function (`normalizeWhiteShip` does a quarter turn), not in the editor.
 - A constant in `render/model.ts` (`SHIP_WHITE_MODEL_URL`, `BUILDING_MODEL_URL`), loaded
   with `loadRawModel` and then fitted — `normalizeToUnitBox` for buildings, a length fit for
   ships.

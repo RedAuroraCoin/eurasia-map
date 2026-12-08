@@ -237,11 +237,23 @@ all — a lean towards blue or amber would blur the one thing that tells the fle
 - it **cannot drown**: the sea is its home. A rocket falling on it sinks it, and it is a
   target in a 3x3 zone like a tower.
 
-The model is built in code (`render/ship.ts`): a 1.4-cell hull with a keel, a flared
-gunwale, a small aftercastle, two masts with square sails and a bowsprit — 336 triangles,
-two palettes. It is authored with the waterline at `y = 0`, so the scene drops it straight
-onto the sea plane instead of guessing a draft, and it is fitted to `SHIP_LENGTH` after
-assembly because the bowsprit overshoots the hull.
+The two fleets are two different models, not one hull twice:
+
+- the **black** fleet is built in code (`render/ship.ts`): a 1.4-cell hull with a keel, a
+  flared gunwale, a small aftercastle, two masts with square sails and a bowsprit — 336
+  triangles. It is authored with the waterline at `y = 0`, so the scene drops it straight
+  onto the sea plane, and it is fitted to `SHIP_LENGTH` after assembly because the bowsprit
+  overshoots the hull;
+- the **white** fleet sails `models/ship-white.glb`, supplied as a model: 3 281 triangles,
+  153 meshes merged into one geometry, twelve material colours and no normals (they are
+  computed). It is authored with its length on **z** and its bowsprit at +z, its keel 0.34
+  units above its own origin, so `normalizeWhiteShip()` turns it a quarter turn, scales the
+  length to 1.4 cells, centres the footprint and seats the keel `WHITE_SHIP_DRAFT` (0.06)
+  below the sea. A missing file costs the white fleet its detail and nothing else — the
+  procedural hull stands in.
+
+`docs/MODEL-SPEC.md` is what a model has to satisfy before it ships, and
+`npm run model:check -- path.glb` answers the question in one command.
 
 A hull longer than its cell has to face where it is going, so the client remembers which
 cell each ship was drawn on and turns it to the step it just took. That heading is a

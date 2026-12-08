@@ -32,15 +32,68 @@ const BUDGET = {
 const lines = [];
 const add = (level, text) => lines.push({ level, text });
 
+/**
+ * Un-index and clean, the way `sanitiseGeometry` in render/model.ts does.
+ *
+ * The first version of this script copied the position attribute and dropped the index,
+ * which turned any indexed model into vertex soup: it then reported hundreds of NaNs and
+ * degenerate faces that did not exist in the file. A checker that miscounts is worse than
+ * none — it sends the author hunting for a problem they do not have.
+ */
 function flatten(geometry) {
+  const flat = geometry.index ? geometry.toNonIndexed() : geometry;
+  const position = flat.getAttribute('position');
   const out = new THREE.BufferGeometry();
-  const position = geometry.getAttribute('position');
-  out.setAttribute('position', position);
-  const normal = geometry.getAttribute('normal');
-  if (normal) out.setAttribute('normal', normal);
-  const color = geometry.getAttribute('color');
-  if (color) out.setAttribute('color', color);
-  if (!out.getAttribute('normal')) out.computeVertexNormals();
+  const keep = [];
+  const at = (v, axis) =>
+    axis === 0 ? position.getX(v) : axis === 1 ? position.getY(v) : position.getZ(v);
+  const finite = (v) =>
+    Number.isFinite(at(v, 0)) && Number.isFinite(at(v, 1)) && Number.isFinite(at(v, 2));
+
+  let degenerate = 0;
+  for (let i = 0; i + 2 < position.count; i += 3) {
+    if (!finite(i) || !finite(i + 1) || !finite(i + 2)) {
+      degenerate++;
+      continue;
+    }
+    const ux = at(i + 1, 0) - at(i, 0);
+    const uy = at(i + 1, 1) - at(i, 1);
+    const uz = at(i + 1, 2) - at(i, 2);
+    const vx = at(i + 2, 0) - at(i, 0);
+    const vy = at(i + 2, 1) - at(i, 1);
+    const vz = at(i + 2, 2) - at(i, 2);
+    const nx = uy * vz - uz * vy;
+    const ny = uz * vx - ux * vz;
+    const nz = ux * vy - uy * vx;
+    if (!(Math.hypot(nx, ny, nz) > 1e-9)) {
+      degenerate++;
+      continue;
+    }
+    keep.push(i, i + 1, i + 2);
+  }
+
+  const positions = new Float32Array(keep.length * 3);
+  keep.forEach((v, index) => {
+    positions[index * 3] = at(v, 0);
+    positions[index * 3 + 1] = at(v, 1);
+    positions[index * 3 + 2] = at(v, 2);
+  });
+  out.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+
+  const colour = flat.getAttribute('color');
+  if (colour) {
+    const painted = new Float32Array(keep.length * 3);
+    keep.forEach((v, index) => {
+      for (let axis = 0; axis < 3; axis++) {
+        const value = axis === 0 ? colour.getX(v) : axis === 1 ? colour.getY(v) : colour.getZ(v);
+        painted[index * 3 + axis] = Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 1;
+      }
+    });
+    out.setAttribute('color', new THREE.BufferAttribute(painted, 3));
+  }
+
+  out.computeVertexNormals();
+  out.userData.degenerate = degenerate;
   return out;
 }
 
@@ -105,6 +158,7 @@ async function check(path) {
   let meshes = 0;
   let missingNormals = 0;
   let withColour = 0;
+  let degenerateFaces = 0;
   const materials = new Set();
   gltf.scene.updateWorldMatrix(true, true);
   gltf.scene.traverse((object) => {
@@ -122,7 +176,7 @@ async function check(path) {
     if (!geometry.getAttribute('normal')) missingNormals++;
     if (geometry.getAttribute('color')) withColour++;
     const part = flatten(geometry);
-    if (part.getIndex()) part.toNonIndexed();
+    degenerateFaces += part.userData.degenerate ?? 0;
     part.applyMatrix4(object.matrixWorld);
     parts.push(part);
   });
@@ -136,12 +190,23 @@ async function check(path) {
   if (materials.size > BUDGET.materials)
     warn(`${materials.size} material colours; keep the palette small`);
 
-  if (missingNormals === meshes)
+  if (degenerateFaces > 0) {
+    warn(
+      `${degenerateFaces} degenerate or non-finite face(s): dropped at load, so the model loses them`,
+    );
+  } else {
+    ok('no degenerate faces');
+  }
+
+  if (missingNormals === meshes) {
     warn(
       'no normals anywhere: they are computed, which is right for flat art and wrong for smooth curves',
     );
-  else if (missingNormals > 0) warn(`${missingNormals} of ${meshes} meshes have no normals`);
-  else ok('normals present');
+  } else if (missingNormals > 0) {
+    warn(`${missingNormals} of ${meshes} meshes have no normals`);
+  } else {
+    ok('normals present');
+  }
 
   if (withColour === meshes) ok('colours are on the vertices');
   else if (withColour > 0)
