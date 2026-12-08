@@ -14,7 +14,7 @@ import {
 import { createCastleGeometry, towerFromCastle } from './castle';
 import { createKingGeometry } from './king';
 import { createStormLook, type StormLook } from './storm-look';
-import { loadRawModel, loadSideModels, normalizeWhiteShip, SHIP_WHITE_MODEL_URL } from './model';
+import { loadRawModel, loadSideModels, normalizeShipModel, SHIP_MODEL_URLS } from './model';
 import { createRocketGeometry } from './rocket';
 import { FIRE_PARTS, HALO_OUTER, firePartY } from './fire';
 import { blastFrame } from './blast';
@@ -320,17 +320,17 @@ export class Scene3D implements View {
   }
 
   /**
-   * The white side's ship, fetched once. The black side stays procedural, so only one file
-   * has to load, and a missing file costs one fleet its detail rather than the game.
+   * A side's supplied hull, fetched once. A missing file costs that fleet its detail and
+   * nothing else — the procedural ship stands in.
    */
-  private loadWhiteShipOnce(): void {
-    if (this.whiteShipRequested) return;
-    this.whiteShipRequested = true;
-    void loadRawModel(SHIP_WHITE_MODEL_URL).then((geometry) => {
+  private loadShipModel(side: 0 | 1): void {
+    if (this.shipRequested[side]) return;
+    this.shipRequested[side] = true;
+    void loadRawModel(SHIP_MODEL_URLS[side]).then((geometry) => {
       if (!geometry) return;
-      this.whiteShipGeometry?.dispose();
-      this.whiteShipGeometry = normalizeWhiteShip(geometry);
-      if (this.lastUnits.some((unit) => unit.role === 'ship' && unit.side === 0)) {
+      this.shipModels[side]?.dispose();
+      this.shipModels[side] = normalizeShipModel(geometry);
+      if (this.lastUnits.some((unit) => unit.role === 'ship' && unit.side === side)) {
         this.setUnits(this.lastUnits);
       }
     });
@@ -426,9 +426,9 @@ export class Scene3D implements View {
     null,
   ];
   private lastUnits: readonly UnitInstance[] = [];
-  /** The white fleet's ship, fetched once. Null keeps the procedural hull. */
-  private whiteShipGeometry: THREE.BufferGeometry | null = null;
-  private whiteShipRequested = false;
+  /** One supplied hull per side; null keeps that fleet's procedural ship. */
+  private shipModels: [THREE.BufferGeometry | null, THREE.BufferGeometry | null] = [null, null];
+  private shipRequested: [boolean, boolean] = [false, false];
   /** The rocket base is built in code, one geometry per side, cached. */
   private rocketGeometries: [THREE.BufferGeometry | null, THREE.BufferGeometry | null] = [
     null,
@@ -1093,7 +1093,11 @@ export class Scene3D implements View {
     if (units.some((unit) => unit.role === 'tower' || unit.role === 'rocket')) {
       this.loadCustomModelOnce();
     }
-    if (units.some((unit) => unit.role === 'ship' && unit.side === 0)) this.loadWhiteShipOnce();
+    for (const side of [0, 1] as const) {
+      if (units.some((unit) => unit.role === 'ship' && unit.side === side)) {
+        this.loadShipModel(side);
+      }
+    }
     for (const mesh of this.unitMeshes) {
       this.scene.remove(mesh);
       (mesh.material as THREE.Material).dispose();
@@ -1122,8 +1126,8 @@ export class Scene3D implements View {
       // A dock and a ship are procedural (unitGeometry) but painted in their own colours,
       // so they need the vertex-colour material the loaded models get — without it they
       // would be one flat square of the owner's colour.
-      // The white fleet sails a model; the black fleet keeps its procedural hull.
-      const ship = first.role === 'ship' && first.side === 0 ? this.whiteShipGeometry : null;
+      // A fleet sails its supplied hull when there is one; otherwise the code draws it.
+      const ship = first.role === 'ship' ? this.shipModels[first.side] : null;
       const model = castle ?? rocket ?? ship;
       const painted = model !== null || first.role === 'dock' || first.role === 'ship';
       // A ship is white or black *by design*, so it takes no tint at all: any lean towards
@@ -1751,8 +1755,8 @@ export class Scene3D implements View {
       (this.lavaMesh.material as THREE.Material).dispose();
       this.lavaMesh = null;
     }
-    this.whiteShipGeometry?.dispose();
-    this.whiteShipGeometry = null;
+    for (const geometry of this.shipModels) geometry?.dispose();
+    this.shipModels = [null, null];
     this.composer?.dispose();
     this.composer = null;
     this.bloom = null;

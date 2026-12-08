@@ -239,18 +239,18 @@ all — a lean towards blue or amber would blur the one thing that tells the fle
 
 The two fleets are two different models, not one hull twice:
 
-- the **black** fleet is built in code (`render/ship.ts`): a 1.4-cell hull with a keel, a
+- without its file, a fleet is built in code (`render/ship.ts`): a 1.4-cell hull with a keel, a
   flared gunwale, a small aftercastle, two masts with square sails and a bowsprit — 336
   triangles. It is authored with the waterline at `y = 0`, so the scene drops it straight
   onto the sea plane, and it is fitted to `SHIP_LENGTH` after assembly because the bowsprit
   overshoots the hull;
-- the **white** fleet sails `models/ship-white.glb`, supplied as a model: 3 281 triangles,
-  153 meshes merged into one geometry, twelve material colours and no normals (they are
-  computed). It is authored with its length on **z** and its bowsprit at +z, its keel 0.34
-  units above its own origin, so `normalizeWhiteShip()` turns it a quarter turn, scales the
-  length to 1.4 cells, centres the footprint and seats the keel `WHITE_SHIP_DRAFT` (0.06)
-  below the sea. A missing file costs the white fleet its detail and nothing else — the
-  procedural hull stands in.
+- both fleets also sail supplied models — `models/ship-white.glb` and
+  `models/ship-black.glb`, 3 281 triangles and 153 meshes each, twelve material colours and
+  no normals (they are computed). Both are authored with the length on **z**, the bowsprit
+  at +z and the keel 0.34 units above their own origin, so `normalizeShipModel()` turns a
+  quarter turn, scales the length to 1.4 cells, centres the footprint and seats the keel
+  `SHIP_MODEL_DRAFT` (0.06) below the sea. Either file may be missing: the procedural hull
+  stands in, because a fleet must never lose a unit to a failed fetch.
 
 `docs/MODEL-SPEC.md` is what a model has to satisfy before it ships, and
 `npm run model:check -- path.glb` answers the question in one command.

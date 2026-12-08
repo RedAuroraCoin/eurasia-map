@@ -32,30 +32,36 @@ export const SIDE_MODEL_URLS: readonly [string, string] = [
 ];
 
 /**
- * The white fleet's ship, supplied as a model. The black fleet stays procedural, so the two
- * sides differ by more than a palette.
+ * The fleet's ships, supplied as models: one per side, in seat order.
+ *
+ * A missing file is not an error — the procedural hull in `render/ship.ts` stands in, so a
+ * fleet can lose its detail but never its units.
  */
-export const SHIP_WHITE_MODEL_URL = 'models/ship-white.glb';
+export const SHIP_MODEL_URLS: readonly [string, string] = [
+  'models/ship-white.glb',
+  'models/ship-black.glb',
+];
 
-/** The length the supplied hull is fitted to, in cells — the same 1.4 the black one is. */
-export const WHITE_SHIP_LENGTH = 1.4;
+/** The length both hulls are fitted to, in cells. */
+export const SHIP_MODEL_LENGTH = 1.4;
 
-/** How much of the supplied hull sits under the sea, in cells. */
-export const WHITE_SHIP_DRAFT = 0.06;
+/** How much of a supplied hull sits under the sea, in cells. */
+export const SHIP_MODEL_DRAFT = 0.06;
 
 /**
- * Fit the supplied ship to the board.
+ * Fit a supplied ship to the board.
  *
- * The file is authored with its length on **z** (11.57), its bowsprit at +z — a 0.21-wide
- * spike is the giveaway — and its keel at y = +0.34, so the origin is just under the hull.
- * The rest of the game assumes a ship with its length on +x and its waterline near zero, so
- * this turns it a quarter turn, scales the length to `WHITE_SHIP_LENGTH`, centres the
- * footprint and sinks the keel `WHITE_SHIP_DRAFT` below the sea plane.
+ * Both files are authored the same way: length on **z** (11.57), bowsprit at +z — a
+ * 0.21-wide spike is the giveaway — and the keel 0.34 units above their own origin. The
+ * game assumes a hull with its length on +x and its waterline near zero, so this turns it a
+ * quarter turn, scales the length to `SHIP_MODEL_LENGTH`, centres the footprint and sinks
+ * the keel `SHIP_MODEL_DRAFT` below the sea plane.
  *
- * Its 153 meshes arrive with material colours and no normals; the merge paints each mesh
- * from its material and the sanitiser recomputes the normals, so nothing here has to care.
+ * Each arrives as 153 meshes with material colours and no normals; the merge paints every
+ * mesh from its material and the sanitiser recomputes the normals, so nothing here has to
+ * care about either.
  */
-export function normalizeWhiteShip(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
+export function normalizeShipModel(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
   geometry.rotateY(Math.PI / 2);
   geometry.computeBoundingBox();
   const box = geometry.boundingBox;
@@ -63,13 +69,13 @@ export function normalizeWhiteShip(geometry: THREE.BufferGeometry): THREE.Buffer
 
   const size = new THREE.Vector3();
   box.getSize(size);
-  const scale = size.x > 1e-6 ? WHITE_SHIP_LENGTH / size.x : 1;
+  const scale = size.x > 1e-6 ? SHIP_MODEL_LENGTH / size.x : 1;
   const center = new THREE.Vector3();
   box.getCenter(center);
 
   geometry.translate(-center.x, -box.min.y, -center.z);
   geometry.scale(scale, scale, scale);
-  geometry.translate(0, -WHITE_SHIP_DRAFT, 0);
+  geometry.translate(0, -SHIP_MODEL_DRAFT, 0);
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
   return geometry;

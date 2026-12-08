@@ -15,10 +15,11 @@ data: Natural Earth coastlines and ETOPO 2022 elevations.
 A dock is one coastal cell and is drawn in code (`render/dock.ts`) — a timber wharf, a
 shed and a crane — while the real harbour waits for a model, so there is no file to fetch
 and nothing to cache-bust. A ship costs 700 coins, is launched from the water beside a dock,
-sails five cells a turn and fires two: the black fleet is built in code (`render/ship.ts`),
-the white fleet sails `models/ship-white.glb` — 3 281 triangles, 153 meshes, twelve material
-colours, turned a quarter so its bow faces +x and seated a draft deep. The castles are the
-only other model left to fetch.
+sails five cells a turn and fires two. Both fleets sail supplied models —
+`models/ship-white.glb` and `models/ship-black.glb`, 3 281 triangles and 153 meshes each,
+twelve material colours, turned a quarter so the bow faces +x and seated a draft deep — and
+each one falls back to the procedural hull in `render/ship.ts` if its file is missing. The
+castles are the only other models to fetch.
 
 The panel offers four settings — map, size (hidden in chess, the board is always 1600),
 quality and theme. Everything else is a decision: chess is the game, the relief is raised,
