@@ -41,6 +41,7 @@ import {
   type ChessErrorCode,
   type ChessState,
 } from '@eurasia/shared';
+import { cellToWorld } from './render/grid';
 import type { UnitInstance } from './render/pieces';
 import type { MoveHint } from './render/hints';
 import type { ZoneCell } from './render/scene3d';
@@ -654,6 +655,10 @@ const chessCtx = () => ({
   campCols: campCols(),
 });
 
+/** Where each hull was last drawn and which way it was pointing: a step is a heading. */
+const shipCells = new Map<number, number>();
+const shipHeadings = new Map<number, number>();
+
 const unitsOf = (game: ChessState): UnitInstance[] => {
   const out: UnitInstance[] = game.pieces.map((piece) => ({
     id: piece.id,
@@ -672,8 +677,20 @@ const unitsOf = (game: ChessState): UnitInstance[] => {
     out.push({ id: 30_000 + index, role: 'dock', side: dock.side, cell: Number(cell) });
   });
   game.ships.forEach((ship, index) => {
-    // A ship at sea is one cell, and it sails: no land half to draw.
-    out.push({ id: 40_000 + index, role: 'ship', side: ship.side, cell: ship.cell });
+    // A ship at sea is one cell, and it sails: no land half to draw. A hull longer than
+    // its cell has to face where it is going, and the only place that direction exists is
+    // the step it just took — so the heading is remembered here, not stored in the game.
+    const before = shipCells.get(ship.id);
+    let angle = shipHeadings.get(ship.id) ?? 0;
+    if (before !== undefined && before !== ship.cell) {
+      const from = cellToWorld(map, before);
+      const to = cellToWorld(map, ship.cell);
+      // The hull is built along +x, and three.js rotates +x to (cos a, -sin a).
+      angle = Math.atan2(-(to.z - from.z), to.x - from.x);
+    }
+    shipCells.set(ship.id, ship.cell);
+    shipHeadings.set(ship.id, angle);
+    out.push({ id: 40_000 + index, role: 'ship', side: ship.side, cell: ship.cell, angle });
   });
   return out;
 };

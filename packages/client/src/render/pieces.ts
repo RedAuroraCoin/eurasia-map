@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { PieceKind } from '@eurasia/shared';
 import { createDockGeometry } from './dock';
+import { createShipGeometry } from './ship';
 
 /**
  * Chess pieces, built as turned solids.
@@ -22,6 +23,8 @@ export interface UnitInstance {
   readonly role: UnitRole;
   readonly side: 0 | 1;
   readonly cell: number;
+  /** A ship only: the yaw it last sailed on, so a long hull faces where it is going. */
+  readonly angle?: number;
 }
 
 type Profile = readonly (readonly [number, number])[];
@@ -119,7 +122,7 @@ function knightHead(): THREE.BufferGeometry {
   return geometry;
 }
 
-function build(role: UnitRole): THREE.BufferGeometry {
+function build(role: UnitRole, side: 0 | 1): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
 
   switch (role) {
@@ -228,19 +231,11 @@ function build(role: UnitRole): THREE.BufferGeometry {
     }
 
     case 'ship': {
-      // The fallback when models/ship.glb is missing: a hull with a mast, low and long.
-      // Authored in cells like the dock, so it has to undo PIECE_SCALE as well — a ship
-      // two cells long is a raft.
-      const hull = new THREE.CylinderGeometry(0.16, 0.22, 0.9, 8);
-      hull.rotateZ(Math.PI / 2);
-      hull.scale(1, 0.55, 1);
-      hull.translate(0, 0.14, 0);
-      const mast = new THREE.CylinderGeometry(0.025, 0.03, 0.6, 6);
-      mast.translate(0, 0.45, 0);
-      const scale = 1 / PIECE_SCALE;
-      hull.scale(scale, scale, scale);
-      mast.scale(scale, scale, scale);
-      parts.push(hull, mast);
+      // A real hull (render/ship.ts), authored in cells — so it undoes PIECE_SCALE, and
+      // it comes in two palettes rather than being tinted.
+      const ship = createShipGeometry(side);
+      ship.scale(1 / PIECE_SCALE, 1 / PIECE_SCALE, 1 / PIECE_SCALE);
+      parts.push(ship);
       break;
     }
 
@@ -287,15 +282,20 @@ function build(role: UnitRole): THREE.BufferGeometry {
  */
 export const PIECE_SCALE = 2.4;
 
-const cache = new Map<UnitRole, THREE.BufferGeometry>();
+const cache = new Map<string, THREE.BufferGeometry>();
 
-export function unitGeometry(role: UnitRole): THREE.BufferGeometry {
-  const existing = cache.get(role);
+/**
+ * The geometry for a role — per side where the model is, because a ship is white on one
+ * side and black on the other, not one hull tinted two ways.
+ */
+export function unitGeometry(role: UnitRole, side: 0 | 1 = 0): THREE.BufferGeometry {
+  const key = `${role}:${side}`;
+  const existing = cache.get(key);
   if (existing) return existing;
-  const made = build(role);
+  const made = build(role, side);
   made.scale(PIECE_SCALE, PIECE_SCALE, PIECE_SCALE);
   made.computeBoundingBox();
-  cache.set(role, made);
+  cache.set(key, made);
   return made;
 }
 
@@ -317,6 +317,8 @@ export function unitColour(role: UnitRole, side: 0 | 1): string {
   if (role === 'rocket') return ROCKET_COLOUR;
   // Timber, the same for both sides: the tint from a real model does the owning.
   if (role === 'dock') return '#a58758';
-  if (role === 'ship') return '#b27f59';
+  // A ship falls through to the side colour: its hulls are white and black, the same two
+  // colours the pieces use, so the flat view agrees with the 3D one about whose fleet is
+  // whose.
   return SIDE_COLOURS[side];
 }

@@ -223,9 +223,9 @@ A **Ship** button sits next to the dock. It costs **700**, and it is launched fr
 you already own: any water cell next to one of your harbours is a slipway. No dock, no ship
 (`no_dock`).
 
-A ship is painted in its side's colour — amber or blue — rather than the light lean a
-castle gets (`SHIP_TINT_STRENGTH` 0.7 against 0.25): at cell scale the hull and the sails
-are the only thing big enough to read as "whose".
+A ship is **white or black**, not tinted: one side has an ivory hull with cream sails, the
+other a charcoal hull with near-black sails and pale trim. No tint is applied to a ship at
+all — a lean towards blue or amber would blur the one thing that tells the fleets apart.
 
 - **sails five cells a turn** (`shipRange`), in any of the eight directions, over water
   only: the shore stops it, and so does another hull. It cannot pass through a ship any
@@ -237,9 +237,15 @@ are the only thing big enough to read as "whose".
 - it **cannot drown**: the sea is its home. A rocket falling on it sinks it, and it is a
   target in a 3x3 zone like a tower.
 
-The model is a galleon whose masts are as tall as its hull is long, so it is fitted by
-length (1.9 cells) and sunk a draft deep (`SHIP_DRAFT` 0.16) — a ship standing on the sea
-looks like a toy.
+The model is built in code (`render/ship.ts`): a 1.4-cell hull with a keel, a flared
+gunwale, a small aftercastle, two masts with square sails and a bowsprit — 336 triangles,
+two palettes. It is authored with the waterline at `y = 0`, so the scene drops it straight
+onto the sea plane instead of guessing a draft, and it is fitted to `SHIP_LENGTH` after
+assembly because the bowsprit overshoots the hull.
+
+A hull longer than its cell has to face where it is going, so the client remembers which
+cell each ship was drawn on and turns it to the step it just took. That heading is a
+drawing detail, not game state: no save field, no replay change.
 
 ## Saving
 

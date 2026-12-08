@@ -14,7 +14,7 @@ import {
 import { createCastleGeometry, towerFromCastle } from './castle';
 import { createKingGeometry } from './king';
 import { createStormLook, type StormLook } from './storm-look';
-import { SHIP_DRAFT, SHIP_MODEL_URL, loadRawModel, loadSideModels, normalizeShip } from './model';
+import { loadSideModels } from './model';
 import { createRocketGeometry } from './rocket';
 import { FIRE_PARTS, HALO_OUTER, firePartY } from './fire';
 import { blastFrame } from './blast';
@@ -31,7 +31,6 @@ import {
   buildBuildings,
   buildingTint,
   MODEL_TINT_STRENGTH,
-  SHIP_TINT_STRENGTH,
   ownerTint,
   buildTerrain,
   depthTextureData,
@@ -321,23 +320,6 @@ export class Scene3D implements View {
   }
 
   /**
-   * The ship, fetched once and only when one is on the board. Same idea as the pier: the
-   * file lands late, the units are rebuilt, and without the file the procedural hull stays.
-   */
-  private loadShipOnce(): void {
-    if (this.shipRequested) return;
-    this.shipRequested = true;
-    void loadRawModel(SHIP_MODEL_URL).then((geometry) => {
-      if (!geometry) return;
-      this.shipGeometry?.dispose();
-      this.shipGeometry = normalizeShip(geometry);
-      this.shipGeometry.computeBoundingBox();
-      this.shipHeight = this.shipGeometry.boundingBox?.max.y ?? 0;
-      if (this.lastUnits.some((unit) => unit.role === 'ship')) this.setUnits(this.lastUnits);
-    });
-  }
-
-  /**
    * The reach of a rocket base, as a warm pool that fades with distance: bright at
    * the base, embers at the edge of its range. Additive, so it reads as light on the
    * ground rather than paint, and one instanced mesh, so a 15x15 field is one draw.
@@ -427,10 +409,6 @@ export class Scene3D implements View {
     null,
   ];
   private lastUnits: readonly UnitInstance[] = [];
-  /** The ship model, once it has arrived. Null keeps the procedural hull. */
-  private shipGeometry: THREE.BufferGeometry | null = null;
-  private shipRequested = false;
-  private shipHeight = 0;
   /** The rocket base is built in code, one geometry per side, cached. */
   private rocketGeometries: [THREE.BufferGeometry | null, THREE.BufferGeometry | null] = [
     null,
@@ -1095,7 +1073,6 @@ export class Scene3D implements View {
     if (units.some((unit) => unit.role === 'tower' || unit.role === 'rocket')) {
       this.loadCustomModelOnce();
     }
-    if (units.some((unit) => unit.role === 'ship')) this.loadShipOnce();
     for (const mesh of this.unitMeshes) {
       this.scene.remove(mesh);
       (mesh.material as THREE.Material).dispose();
@@ -1121,16 +1098,15 @@ export class Scene3D implements View {
       // base is always procedural, and already carries its side's colours.
       const castle = first.role === 'tower' ? this.towerGeometry(first.side) : null;
       const rocket = first.role === 'rocket' ? this.rocketGeometry(first.side) : null;
-      const ship = first.role === 'ship' ? this.shipGeometry : null;
-      // A dock is procedural (unitGeometry) but painted in its own timber colours, so it
-      // needs the vertex-colour material the loaded models get — without it a harbour
+      // A dock and a ship are procedural (unitGeometry) but painted in their own colours,
+      // so they need the vertex-colour material the loaded models get — without it they
       // would be one flat square of the owner's colour.
-      const model = castle ?? rocket ?? ship;
-      const painted = model !== null || first.role === 'dock';
-      // A ship wears its side's colour outright; a building only leans towards it.
-      const tint = painted
-        ? buildingTint(first.side, first.role === 'ship' ? SHIP_TINT_STRENGTH : MODEL_TINT_STRENGTH)
-        : null;
+      const model = castle ?? rocket;
+      const painted = model !== null || first.role === 'dock' || first.role === 'ship';
+      // A ship is white or black *by design*, so it takes no tint at all: any lean towards
+      // the owner colour would blur the one thing that tells the fleets apart.
+      const tint =
+        painted && first.role !== 'ship' ? buildingTint(first.side, MODEL_TINT_STRENGTH) : null;
       const material = new THREE.MeshLambertMaterial({
         // A tinted model keeps its own palette: only a light lean towards the
         // owner's colour, the same rule the buildings follow.
@@ -1140,17 +1116,19 @@ export class Scene3D implements View {
         vertexColors: painted,
       });
       const mesh = new THREE.InstancedMesh(
-        model ?? unitGeometry(first.role),
+        model ?? unitGeometry(first.role, first.side),
         material,
         list.length,
       );
       mesh.castShadow = this.quality === 'high';
       list.forEach((unit, index) => {
-        // A ship at sea is one cell: it floats on its water cell, a draft deep.
+        // A ship is drawn in cells with its waterline at y = 0, so it goes straight onto
+        // the sea plane — and it turns to the heading it last sailed on, because a hull
+        // longer than its cell otherwise looks like it is always running east.
         if (unit.role === 'ship') {
           const { x, z } = cellToWorld(this.map, unit.cell);
-          const y = this.seaSurface() - (this.shipHeight || 1) * SHIP_DRAFT;
-          matrix.makeTranslation(x, y, z);
+          matrix.makeRotationY(unit.angle ?? 0);
+          matrix.setPosition(x, this.seaSurface(), z);
           mesh.setMatrixAt(index, matrix);
           return;
         }
@@ -1746,8 +1724,6 @@ export class Scene3D implements View {
       (this.lavaMesh.material as THREE.Material).dispose();
       this.lavaMesh = null;
     }
-    this.shipGeometry?.dispose();
-    this.shipGeometry = null;
     this.composer?.dispose();
     this.composer = null;
     this.bloom = null;

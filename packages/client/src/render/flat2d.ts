@@ -267,16 +267,17 @@ export class Flat2D implements View {
         const cx = ox + col * cell + cell / 2;
         const cy = oy + row * cell + cell / 2;
         // A dock is one cell, so the flat view marks it like a tower: a timber square
-        // with an anchor. A ship keeps its sloop.
+        // with an anchor. A ship keeps its sloop, and it is white or black like its hull.
         if (unit.role === 'dock' || unit.role === 'ship') {
           const size = cell * 0.62;
-          ctx.fillStyle = unit.role === 'ship' ? '#2c3f52' : '#a58758';
+          const ship = unit.role === 'ship';
+          ctx.fillStyle = ship ? SIDE_COLOURS[unit.side] : '#a58758';
           ctx.fillRect(cx - size / 2, cy - size / 2, size, size);
           ctx.strokeStyle = 'rgba(6, 10, 16, 0.85)';
           ctx.lineWidth = Math.max(1, cell * 0.07);
           ctx.strokeRect(cx - size / 2, cy - size / 2, size, size);
           if (cell >= 14) {
-            ctx.fillStyle = unit.role === 'ship' ? '#dfe8f0' : '#1b2028';
+            ctx.fillStyle = ship && unit.side === 1 ? '#e9e2d4' : '#1b2028';
             ctx.font = `${Math.round(cell * 0.5)}px sans-serif`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
