@@ -152,6 +152,8 @@ export const en = {
     land: 'Land',
     sea: 'Sea',
     metres: (m: number) => `${m.toLocaleString('en-US')} m`,
+    crash: (where: string, detail: string) =>
+      `The picture stopped (${where}): ${detail}. Reload the page; if it repeats, send this line.`,
   },
   messages: {
     claimed: (n: number) => `Cell claimed — −${n} coins`,

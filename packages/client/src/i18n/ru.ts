@@ -153,6 +153,8 @@ export const ru: Dict = {
     land: 'Суша',
     sea: 'Море',
     metres: (m: number) => `${m.toLocaleString('ru-RU')} м`,
+    crash: (where: string, detail: string) =>
+      `Картинка остановилась (${where}): ${detail}. Перезагрузите страницу; если повторится — пришлите эту строку.`,
   },
   messages: {
     claimed: (n: number) => `Клетка занята — −${n} монет`,

@@ -1574,7 +1574,44 @@ function updateStorms(now: number): void {
   }
 }
 
+/**
+ * A crash the player can report.
+ *
+ * A black screen with no message is the worst failure mode a canvas app has: the page
+ * looks alive and there is nothing to send. So an exception anywhere — in a frame, in a
+ * promise, at load — is caught and named on screen.
+ */
+let crashShown = false;
+
+function reportCrash(where: string, error: unknown): void {
+  console.error(`[eurasia] ${where}:`, error);
+  if (crashShown || typeof document === 'undefined') return;
+  crashShown = true;
+  const detail =
+    error instanceof Error ? `${error.name}: ${error.message}` : String(error ?? 'unknown');
+  const band = document.createElement('div');
+  band.className = 'crash-band';
+  band.setAttribute('role', 'alert');
+  band.textContent = t.hud.crash(where, detail.slice(0, 300));
+  document.body.appendChild(band);
+}
+
+window.addEventListener('error', (event) => reportCrash('load', event.error ?? event.message));
+window.addEventListener('unhandledrejection', (event) => reportCrash('promise', event.reason));
+
 function frame(now: number): void {
+  try {
+    step(now);
+  } catch (error) {
+    // The loop stops here on purpose: a broken frame repeated sixty times a second is
+    // unreadable, and the board will not draw anything anyway.
+    reportCrash('frame', error);
+    return;
+  }
+  requestAnimationFrame(frame);
+}
+
+function step(now: number): void {
   const delta = Math.min(100, Math.max(0, now - previous));
   previous = now;
 
@@ -1601,7 +1638,6 @@ function frame(now: number): void {
   // Two clocks on purpose: the world advances at the chosen speed, the picture
   // advances with the screen. Chess stops the world and must not stop the picture.
   view.render(world, now);
-  requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 

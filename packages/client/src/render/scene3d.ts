@@ -326,6 +326,14 @@ export class Scene3D implements View {
   private loadWhiteShipOnce(): void {
     if (this.whiteShipRequested) return;
     this.whiteShipRequested = true;
+    // Escape hatch: `?noship=1` keeps every procedural hull and fetches no model, which
+    // is how a black screen gets bisected without a debugger.
+    if (
+      typeof location !== 'undefined' &&
+      new URLSearchParams(location.search).get('noship') === '1'
+    ) {
+      return;
+    }
     void loadRawModel(SHIP_WHITE_MODEL_URL).then((geometry) => {
       if (!geometry) return;
       this.whiteShipGeometry?.dispose();

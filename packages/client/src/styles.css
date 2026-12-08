@@ -85,6 +85,26 @@ body {
   background: var(--bg);
 }
 
+/**
+ * The crash band: the one thing that turns a black screen into a report. It sits above
+ * everything, is readable on any map, and never disappears on its own.
+ */
+.crash-band {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 999;
+  padding: 10px 14px;
+  background: #7a1d1d;
+  color: #ffe9e9;
+  font:
+    500 13px/1.45 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  border-bottom: 1px solid #a33;
+  white-space: pre-wrap;
+}
+
 .hidden {
   display: none !important;
 }
