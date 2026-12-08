@@ -31,41 +31,6 @@ export const SIDE_MODEL_URLS: readonly [string, string] = [
   'models/castle-b.glb',
 ];
 
-/**
- * The white fleet's ship, supplied as a model. The black one stays procedural
- * (`render/ship.ts`), so the two fleets differ by more than a palette swap.
- */
-export const SHIP_WHITE_MODEL_URL = 'models/ship-white.glb';
-
-/** The length both hulls are fitted to, in cells: long enough to read, short enough to sail. */
-export const WHITE_SHIP_LENGTH = 1.4;
-
-/**
- * The white ship arrives as 24 meshes with baked vertex colours and a white material.
- *
- * It is authored with its long axis on x — the same axis the placement assumes — and with
- * its waterline at y = 0: the widest ring of the hull (the gunwale) sits just above zero,
- * and the keel is 0.98 of 4.64 units below it. So the fit only has to scale the length and
- * centre the footprint; y is left alone, which keeps the artist's waterline.
- */
-export function normalizeWhiteShip(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
-  geometry.computeBoundingBox();
-  const box = geometry.boundingBox;
-  if (!box) return geometry;
-
-  const size = new THREE.Vector3();
-  box.getSize(size);
-  const scale = size.x > 1e-6 ? WHITE_SHIP_LENGTH / size.x : 1;
-  const center = new THREE.Vector3();
-  box.getCenter(center);
-
-  geometry.translate(-center.x, 0, -center.z);
-  geometry.scale(scale, scale, scale);
-  geometry.computeBoundingBox();
-  geometry.computeBoundingSphere();
-  return geometry;
-}
-
 /** Used for meshes that carry no material colour of their own. */
 const DEFAULT_HEX = '#cfc7b4';
 
