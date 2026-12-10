@@ -161,6 +161,21 @@ cone is gone.
 The warning exists so the mechanic is a decision rather than an accident: three rounds is
 enough to walk a piece away, or to leave it there and hope the opponent does not notice.
 
+### A rocket into a volcano
+
+A rocket aimed at the volcano's own cell does not roll for targets. It sets the mountain
+off, and the ground goes with it: **the crater and the eight cells around it** are removed
+from the map. Everything standing on them is destroyed — pieces, towers, rocket bases,
+docks — the lava is extinguished and the volcano is spent. Those cells are **open sea for
+the rest of the game**, whatever the terrain mask and their elevation still say, and a king
+caught in the crater loses with `how: 'volcano'`.
+
+This is the only mechanic that takes land off the board. The tide covers ground; an
+eruption removes it. It costs the same 250 as any shot, needs a base within seven cells,
+and consumes the turn — so the decision is whether a hole in the world is worth more than a
+move or a tower. `ChessState.sunk` stores the cells and the round they went under; a save
+from before the mechanic loads with none.
+
 | round | what the cell shows |
 | ----- | ------------------- |
 | appeared | yellow |

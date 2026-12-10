@@ -60,6 +60,8 @@ export class Flat2D implements View {
   private volcanoes: VolcanoCell[] = [];
   /** Cells under a lava flow. */
   private lava: number[] = [];
+  /** Cells the rules treat as gone: painted as open sea. */
+  private sunk: ReadonlySet<number> = new Set();
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -111,6 +113,11 @@ export class Flat2D implements View {
 
   setLava(cells: readonly number[] | null): void {
     this.lava = cells ? [...cells] : [];
+  }
+
+  /** Ground an eruption removed: painted as sea, the same as a drowned cell. */
+  setSunk(cells: readonly number[] | null): void {
+    this.sunk = new Set(cells ?? []);
   }
 
   /** There is no HDR buffer here: the flat view paints by hand and needs no glare. */
@@ -198,7 +205,8 @@ export class Flat2D implements View {
     for (let row = 0; row < map.rows; row++) {
       for (let col = 0; col < map.cols; col++) {
         const index = row * map.cols + col;
-        const drowned = map.mask[index] === '#' && (map.elev[index] ?? 0) < seaLevel;
+        const drowned =
+          map.mask[index] === '#' && ((map.elev[index] ?? 0) < seaLevel || this.sunk.has(index));
         ctx.fillStyle = cssRgb(drowned ? seaColor(-40) : cellColor(map, index));
         ctx.fillRect(ox + col * cell, oy + row * cell, cell, cell);
       }

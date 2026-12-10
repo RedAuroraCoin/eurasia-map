@@ -240,6 +240,30 @@ describe('the chess save', () => {
     expect(storage.getItem(CHESS_SAVE_KEY)).toBe(raw);
   });
 
+  it('keeps the ground an eruption removed', () => {
+    const game = fresh();
+    const raw = JSON.parse(JSON.stringify(game)) as Record<string, unknown>;
+    raw.sunk = { '5': 7 };
+    const parsed = parseChess(raw, ctx);
+    expect(parsed?.sunk).toEqual({ '5': 7 });
+  });
+
+  it('loads a game from before eruptions removed ground', () => {
+    const game = fresh();
+    const raw = JSON.parse(JSON.stringify(game)) as Record<string, unknown>;
+    delete raw.sunk;
+    const parsed = parseChess(raw, ctx);
+    // Missing is empty, not corrupt: a game from 0.7.x is still a game.
+    expect(parsed?.sunk).toEqual({});
+  });
+
+  it('refuses a sunk cell that is not on the board', () => {
+    const game = fresh();
+    const raw = JSON.parse(JSON.stringify(game)) as Record<string, unknown>;
+    raw.sunk = { [String(ctx.cellCount + 5)]: 1 };
+    expect(parseChess(raw, ctx)).toBeNull();
+  });
+
   it('clears the save', () => {
     const storage = new MemoryStorage();
     saveChessGame(storage, fresh());

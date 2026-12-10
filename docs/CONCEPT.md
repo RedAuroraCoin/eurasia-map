@@ -52,6 +52,9 @@ cannot be taken without taking the tower, and the tower keeps paying its 10 a ro
 - **Rocket base · 500** — next to the king. Fires once a turn at a cell within **seven**:
   everything in the **3 × 3** zone rolls for its life — **50 %** at the centre, **20 %** on
   the ring, your own pieces included. A shot costs **250** whether it hits or misses.
+  Aimed at a **volcano**, it does not roll at all: the crater and its eight neighbours are
+  blown out of the map and become open sea for good — the only way to take land away, as
+  opposed to the tide covering it.
 - **Dock · 700** — one coastal cell, next to the king. It is the way to the sea, and it is
   the first thing the tide takes.
 - **Ship · 700** — launched from the water beside one of your docks. Sails **five cells** a

@@ -84,6 +84,14 @@ export interface ChessState {
    * way a volcano's stage is, so a save stores only the round.
    */
   readonly lava: Readonly<Record<string, number>>;
+  /**
+   * Cells a rocket has blown out of the map: cell index -> the round it went under.
+   *
+   * A sunk cell is water for every rule — pieces cannot stand on it, ships can sail
+   * through it, nothing can be built there — whatever the terrain mask and the elevation
+   * still say. Only an eruption does this: the sea rises, but the ground here is gone.
+   */
+  readonly sunk?: Readonly<Record<string, number>>;
   readonly coins: readonly [number, number];
   /** Set once a king is taken or drowned; the loser is the other side. */
   readonly winner: Side | null;
@@ -191,6 +199,14 @@ export type ChessEvent =
   | {
       readonly t: 'erupted';
       readonly cell: number;
+      readonly pieces: number;
+      readonly structures: number;
+    }
+  | {
+      /** A rocket hit a volcano and blew the ground out from under it. */
+      readonly t: 'sunk';
+      readonly cells: readonly number[];
+      readonly side: Side;
       readonly pieces: number;
       readonly structures: number;
     }

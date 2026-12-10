@@ -5,6 +5,8 @@ import { getMap } from '../map';
 import {
   buildSpots,
   cannonTargets,
+  isDryLand,
+  isWater,
   legalTargets,
   rocketReach,
   sailTargets,
@@ -1695,5 +1697,106 @@ describe('recruiting a pawn into a tower', () => {
     expect(take.state.pieces.some((p) => p.cell === tower)).toBe(true);
     expect(take.state.pieces.find((p) => p.cell === tower)?.kind).toBe('rook');
     expect(take.state.towers[String(tower)]).toBeUndefined();
+  });
+});
+
+describe('a rocket into a volcano', () => {
+  // A flat 8x8 island: every cell is land at 500 m, so a 3x3 zone is entirely ground.
+  const at = (row: number, col: number): number => row * 8 + col;
+  const flat: ChessCtx = {
+    isLand: () => true,
+    elev: Array.from({ length: 64 }, () => 500),
+    rows: 8,
+    cols: 8,
+    cellCount: 64,
+  };
+
+  const armed = (extra: Partial<ChessState> = {}): ChessState =>
+    state([piece(1, 0, 'king', at(0, 0)), piece(2, 1, 'king', at(7, 7))], {
+      coins: [1000, 0],
+      rockets: { [String(at(0, 1))]: 0 },
+      volcanoes: { [String(at(4, 4))]: 0 },
+      ...extra,
+    });
+
+  it('sinks the crater and the eight cells around it, and takes what stood there', () => {
+    const game = armed({
+      pieces: [
+        piece(1, 0, 'king', at(0, 0)),
+        piece(2, 1, 'king', at(7, 7)),
+        piece(3, 1, 'knight', at(5, 5)),
+      ],
+      towers: { [String(at(3, 3))]: 1 },
+      lava: { [String(at(4, 5))]: 0 },
+    });
+
+    const out = chessReduce(game, { k: 'fire', cell: at(4, 4) }, flat);
+    expect(out.ok).toBe(true);
+    if (!out.ok) return;
+
+    const sunk = Object.keys(out.state.sunk ?? {})
+      .map(Number)
+      .sort((a, b) => a - b);
+    expect(sunk).toHaveLength(9);
+    expect(sunk).toContain(at(4, 4));
+    expect(sunk).toContain(at(3, 3));
+    expect(sunk).toContain(at(5, 5));
+
+    // Nothing on that ground survives: the piece, the tower, the lava, the mountain.
+    expect(out.state.pieces.some((p) => p.cell === at(5, 5))).toBe(false);
+    expect(out.state.towers[String(at(3, 3))]).toBeUndefined();
+    expect(out.state.volcanoes[String(at(4, 4))]).toBeUndefined();
+    expect(out.state.lava[String(at(4, 5))]).toBeUndefined();
+    expect(out.state.coins[0]).toBe(1000 - BALANCE.chess.rocketShotCost);
+
+    expect(out.events.find((event) => event.t === 'sunk')).toMatchObject({
+      side: 0,
+      pieces: 1,
+      structures: 1,
+    });
+  });
+
+  it('leaves open water where the ground was', () => {
+    const out = chessReduce(armed(), { k: 'fire', cell: at(4, 4) }, flat);
+    expect(out.ok).toBe(true);
+    if (!out.ok) return;
+
+    const hole = at(4, 4);
+    expect(isDryLand(hole, out.state, flat)).toBe(false);
+    expect(isWater(hole, out.state, flat)).toBe(true);
+
+    // A rook four cells away could take that square on intact ground; now it is sea.
+    const raiding = { ...out.state, turn: 0 as const, coins: [999, 0] as [number, number] };
+    const rook = piece(9, 0, 'rook', at(4, 0));
+    const withRook = { ...raiding, pieces: [...raiding.pieces, rook] };
+    expect(legalTargets(withRook, rook, flat)).not.toContain(hole);
+    // Nothing can be built on it either.
+    expect(buildSpots(withRook, flat)).not.toContain(hole);
+  });
+
+  it('drowns a king standing next to the mountain, and that is a win for the other side', () => {
+    const game = armed({
+      pieces: [piece(1, 0, 'king', at(0, 0)), piece(2, 1, 'king', at(5, 3))],
+    });
+    const out = chessReduce(game, { k: 'fire', cell: at(4, 4) }, flat);
+    expect(out.ok).toBe(true);
+    if (!out.ok) return;
+    expect(out.state.winner).toBe(0);
+    expect(out.events.find((event) => event.t === 'won')).toMatchObject({
+      side: 0,
+      how: 'volcano',
+    });
+  });
+
+  it('is paid for, and needs a base like any other shot', () => {
+    const broke = armed({ coins: [10, 0] });
+    const refused = chessReduce(broke, { k: 'fire', cell: at(4, 4) }, flat);
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.code).toBe('no_coins');
+
+    const unarmed = armed({ rockets: {} });
+    const noBase = chessReduce(unarmed, { k: 'fire', cell: at(4, 4) }, flat);
+    expect(noBase.ok).toBe(false);
+    if (!noBase.ok) expect(noBase.code).toBe('no_rocket');
   });
 });

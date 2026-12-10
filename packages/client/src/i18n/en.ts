@@ -68,6 +68,8 @@ export const en = {
     launchInWater: 'Launch a ship into the water beside your dock',
     shipBuilt: 'Ship launched',
     sailed: 'The ship has moved',
+    sunk: (cells: number, lost: number) =>
+      `The eruption took the ground: ${cells} cells are open sea${lost > 0 ? `, ${lost} lost` : ''}`,
     cannonMiss: 'Nothing in range',
     cannonHit: (what: string) => `The cannon took ${what}`,
     cannonTarget: 'a target',

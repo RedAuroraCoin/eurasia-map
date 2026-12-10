@@ -53,9 +53,16 @@ const KNIGHT: readonly [number, number][] = [
   [-2, -1],
 ];
 
-/** Land above the waterline. Towers and pieces are handled by the callers. */
+/**
+ * Land above the waterline. Towers and pieces are handled by the callers.
+ *
+ * A cell an eruption has blown out of the map is water too, whatever its mask and its
+ * elevation still say: the ground is gone, not covered by the tide.
+ */
 export const isDryLand = (cell: number, state: ChessState, ctx: ChessCtx): boolean =>
-  ctx.isLand(cell) && (ctx.elev[cell] ?? 0) >= state.seaLevel;
+  ctx.isLand(cell) &&
+  state.sunk?.[String(cell)] === undefined &&
+  (ctx.elev[cell] ?? 0) >= state.seaLevel;
 
 /** Sea: open water, or land the tide has already covered. */
 export const isWater = (cell: number, state: ChessState, ctx: ChessCtx): boolean =>

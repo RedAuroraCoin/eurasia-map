@@ -91,6 +91,8 @@ export interface View {
   setVolcanoes(cells: readonly VolcanoCell[] | null): void;
   /** Lava flows: impassable cells, drawn as glowing ground. */
   setLava(cells: readonly number[] | null): void;
+  /** Ground an eruption has removed: drawn as open sea, for good. */
+  setSunk(cells: readonly number[] | null): void;
   /** Bloom on explosions and fire. Off renders straight to the canvas. */
   setGlow(enabled: boolean): void;
   pick(clientX: number, clientY: number): number;
@@ -426,6 +428,8 @@ export class Scene3D implements View {
     null,
   ];
   private lastUnits: readonly UnitInstance[] = [];
+  /** Cells the rules treat as gone; the terrain under them is not drawn. */
+  private sunkCells: ReadonlySet<number> = new Set();
   /** One supplied hull per side; null keeps that fleet's procedural ship. */
   private shipModels: [THREE.BufferGeometry | null, THREE.BufferGeometry | null] = [null, null];
   private shipRequested: [boolean, boolean] = [false, false];
@@ -613,6 +617,22 @@ export class Scene3D implements View {
     if (this.water) this.water.position.y = this.seaSurface();
   }
 
+  setSunk(cells: readonly number[] | null): void {
+    const next = new Set(cells ?? []);
+    if (next.size === this.sunkCells.size) {
+      let same = true;
+      for (const cell of next) {
+        if (!this.sunkCells.has(cell)) {
+          same = false;
+          break;
+        }
+      }
+      if (same) return;
+    }
+    this.sunkCells = next;
+    this.rebuildTerrain();
+  }
+
   private rebuildTerrain(): void {
     if (this.terrain) {
       this.scene.remove(this.terrain);
@@ -645,7 +665,13 @@ export class Scene3D implements View {
     }
 
     this.placeWater();
-    const cells = buildTerrain(this.map, this.relief, this.state?.cells ?? {}, this.seaLevel);
+    const cells = buildTerrain(
+      this.map,
+      this.relief,
+      this.state?.cells ?? {},
+      this.seaLevel,
+      this.sunkCells,
+    );
     this.terrainCells = cells.map((cell) => cell.index);
 
     const geometry = new THREE.BoxGeometry(1, 1, 1);
@@ -1294,7 +1320,13 @@ export class Scene3D implements View {
 
   private rebuildTerrainColors(): void {
     if (!this.terrain) return;
-    const cells = buildTerrain(this.map, this.relief, this.state?.cells ?? {}, this.seaLevel);
+    const cells = buildTerrain(
+      this.map,
+      this.relief,
+      this.state?.cells ?? {},
+      this.seaLevel,
+      this.sunkCells,
+    );
     const color = new THREE.Color();
     cells.forEach((cell, i) => {
       color.setRGB(...unitColor(cell.color), THREE.SRGBColorSpace);

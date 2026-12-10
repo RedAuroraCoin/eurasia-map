@@ -117,6 +117,7 @@ export function parseChess(raw: unknown, ctx: ChessCtx): ChessState | null {
     ships: savedShips,
     volcanoes,
     lava,
+    sunk: savedSunk,
     coins,
     winner,
     lastMove,
@@ -243,6 +244,10 @@ export function parseChess(raw: unknown, ctx: ChessCtx): ChessState | null {
   if (volcanoMap === null) return null;
   const lavaMap = cellRoundMap(lava, ctx);
   if (lavaMap === null) return null;
+  // Ground a rocket blew out of the map. Optional: games from before it existed load as
+  // games where nothing has sunk yet.
+  const sunkMap = cellRoundMap(savedSunk, ctx);
+  if (sunkMap === null) return null;
 
   let last: ChessState['lastMove'] = null;
   if (isRecord(lastMove)) {
@@ -264,6 +269,7 @@ export function parseChess(raw: unknown, ctx: ChessCtx): ChessState | null {
     ships,
     volcanoes: volcanoMap,
     lava: lavaMap,
+    sunk: sunkMap,
     coins: [Math.floor(coins[0] as number), Math.floor(coins[1] as number)],
     winner: winner === null ? null : (winner as Side),
     lastMove: last,

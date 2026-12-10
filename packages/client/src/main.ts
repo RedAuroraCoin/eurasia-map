@@ -710,6 +710,7 @@ function syncChess(): void {
   view.setUnits(unitsOf(chess));
   view.setVolcanoes(volcanoesOf(chess));
   view.setLava(lavaOf(chess));
+  view.setSunk(sunkOf(chess));
   // What each side will be paid when this round closes: the base rate plus one
   // share per tower it still holds.
   const game = chess;
@@ -778,6 +779,9 @@ function applyChess(result: ReturnType<typeof chessReduce>, cost = BALANCE.chess
     if (event.t === 'shipBuilt') app.setMessage(t.chess.shipBuilt, 'good');
     if (event.t === 'dockTaken') app.setMessage(t.chess.dockTaken, 'info');
     if (event.t === 'sailed') app.setMessage(t.chess.sailed, 'info');
+    if (event.t === 'sunk') {
+      app.setMessage(t.chess.sunk(event.cells.length, event.pieces + event.structures), 'good');
+    }
     if (event.t === 'cannon') {
       app.setMessage(
         event.killed === null
@@ -964,6 +968,8 @@ function refreshHints(): void {
       ...chess.pieces.map((piece) => piece.cell),
       ...Object.keys(chess.towers).map(Number),
       ...Object.keys(chess.rockets).map(Number),
+      // A volcano is a target too: a rocket there does not roll, it takes the ground.
+      ...Object.keys(chess.volcanoes).map(Number),
     ];
     hints = [...new Set(spots)]
       .filter((cell) => bases.some((base) => near(base, cell) <= reach))
@@ -1022,12 +1028,17 @@ function previewZone(cell: number | null, fromInspect = false): void {
     return;
   }
 
-  zone = zoneCells(cell);
+  // A shot into a volcano is not a lottery: the whole 3x3 goes under, so the preview
+  // shows certainty instead of the 50/20 odds.
+  zone = zoneCells(cell, chess.volcanoes[String(cell)] !== undefined);
   view.setZone(zone);
 }
 
-/** The 3x3 a shot at this cell would hit, clipped to the board. */
-function zoneCells(cell: number): ZoneCell[] {
+/**
+ * The 3x3 a shot at this cell would hit, clipped to the board. `certain` is the volcano
+ * case: nothing rolls, the ground itself is removed.
+ */
+function zoneCells(cell: number, certain = false): ZoneCell[] {
   const col = cell % map.cols;
   const row = Math.floor(cell / map.cols);
   const cells: ZoneCell[] = [];
@@ -1038,8 +1049,11 @@ function zoneCells(cell: number): ZoneCell[] {
       if (r < 0 || c < 0 || r >= map.rows || c >= map.cols) continue;
       cells.push({
         cell: r * map.cols + c,
-        chance:
-          dr === 0 && dc === 0 ? BALANCE.chess.rocketCentreChance : BALANCE.chess.rocketRingChance,
+        chance: certain
+          ? 1
+          : dr === 0 && dc === 0
+            ? BALANCE.chess.rocketCentreChance
+            : BALANCE.chess.rocketRingChance,
       });
     }
   }
@@ -1127,6 +1141,13 @@ function volcanoesOf(game: ChessState): VolcanoCell[] {
 /** Cells under a flow, sorted so the picture does not depend on key order. */
 function lavaOf(game: ChessState): number[] {
   return Object.keys(game.lava)
+    .map(Number)
+    .sort((a, b) => a - b);
+}
+
+/** Ground an eruption has removed: open sea for the rest of the game. */
+function sunkOf(game: ChessState): number[] {
+  return Object.keys(game.sunk ?? {})
     .map(Number)
     .sort((a, b) => a - b);
 }

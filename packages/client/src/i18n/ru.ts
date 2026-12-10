@@ -69,6 +69,8 @@ export const ru: Dict = {
     launchInWater: 'Спускайте корабль на воду рядом с доком',
     shipBuilt: 'Корабль спущен на воду',
     sailed: 'Корабль перешёл',
+    sunk: (cells: number, lost: number) =>
+      `Извержение забрало землю: ${cells} клеток стали морем${lost > 0 ? `, потеряно ${lost}` : ''}`,
     cannonMiss: 'В пределах досягаемости пусто',
     cannonHit: (what: string) => `Ядро забрало ${what}`,
     cannonTarget: 'цель',

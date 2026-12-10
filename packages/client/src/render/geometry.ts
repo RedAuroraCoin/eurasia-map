@@ -100,10 +100,17 @@ export function buildTerrain(
   relief: boolean,
   cells: Readonly<Record<string, { readonly o: number }>> = {},
   seaLevel = 0,
+  /**
+   * Cells an eruption blew out of the map. Their plate is not drawn at all, which leaves
+   * a hole down to the sea plane — the same picture a drowned cell gets, but permanent
+   * and regardless of elevation.
+   */
+  sunk?: ReadonlySet<number>,
 ): TerrainInstance[] {
   const out: TerrainInstance[] = [];
   for (let index = 0; index < map.rows * map.cols; index++) {
     if (map.mask[index] !== '#') continue;
+    if (sunk?.has(index)) continue;
     const { x, z } = cellToWorld(map, index);
     const elevation = map.elev[index] ?? 0;
     const drowned = elevation < seaLevel;

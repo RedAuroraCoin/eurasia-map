@@ -224,6 +224,7 @@ export function createChessGame(size: MapSize, seed: number, ctx: ChessCtx, nowM
     ships: [],
     volcanoes: {},
     lava: {},
+    sunk: {},
     coins: [start, start],
     winner: null,
     lastMove: null,
@@ -714,6 +715,84 @@ export function chessReduce(
       .filter((cell) => distance(cell) <= BALANCE.chess.rocketRange)
       .sort((a, b) => distance(a) - distance(b) || a - b)[0];
     if (from === undefined) return reject(state, 'out_of_range');
+
+    // A rocket aimed at a volcano does not roll for targets: it sets the mountain off, and
+    // the ground it stands on — the crater and the eight cells around it — goes into the
+    // sea. Nothing on those cells survives, and they are water for the rest of the game.
+    // This is the only way to take land off the board: the tide covers, an eruption removes.
+    if (state.volcanoes[String(cmd.cell)] !== undefined) {
+      const zone = [cmd.cell, ...neighbours(cmd.cell, ctx)];
+      const gone = zone.filter(
+        (cell) => ctx.isLand(cell) && state.sunk?.[String(cell)] === undefined,
+      );
+
+      const coins: [number, number] = [state.coins[0], state.coins[1]];
+      coins[state.turn] -= BALANCE.chess.rocketShotCost;
+
+      const drowned = new Set<number>();
+      for (const piece of state.pieces) {
+        if (zone.includes(piece.cell)) drowned.add(piece.id);
+      }
+      const pieces = state.pieces.filter((piece) => !drowned.has(piece.id));
+
+      const towers = { ...state.towers };
+      const rockets = { ...state.rockets };
+      const docks = { ...state.docks };
+      const volcanoes = { ...state.volcanoes };
+      const lava = { ...state.lava };
+      let structures = 0;
+      for (const cell of zone) {
+        const key = String(cell);
+        if (towers[key] !== undefined) {
+          delete towers[key];
+          structures++;
+        }
+        if (rockets[key] !== undefined) {
+          delete rockets[key];
+          structures++;
+        }
+        if (docks[key] !== undefined) {
+          delete docks[key];
+          structures++;
+        }
+        delete volcanoes[key];
+        delete lava[key];
+      }
+
+      const sunk = { ...(state.sunk ?? {}) };
+      for (const cell of gone) sunk[String(cell)] = state.round;
+
+      const kings = state.pieces.filter((piece) => piece.kind === 'king' && drowned.has(piece.id));
+      const winner: Side | null =
+        kings.length > 0 ? (((kings[0] as Piece).side === 0 ? 1 : 0) as Side) : state.winner;
+
+      events.push({
+        t: 'sunk',
+        cells: gone,
+        side: state.turn,
+        pieces: drowned.size,
+        structures,
+      });
+
+      const next = endTurn(
+        {
+          ...state,
+          pieces,
+          towers,
+          rockets,
+          docks,
+          volcanoes,
+          lava,
+          sunk,
+          coins,
+          winner: winner === null ? null : winner,
+        },
+        ctx,
+        events,
+        winner === null ? null : { side: winner, how: 'volcano' },
+      );
+      return { ok: true, state: next, events };
+    }
 
     const inZone = piecesInZone(state, cmd.cell, ctx);
     // Structures stand in the zone too, and a rocket does not distinguish a keep
