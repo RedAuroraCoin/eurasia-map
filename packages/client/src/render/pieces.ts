@@ -15,7 +15,7 @@ import { createShipGeometry } from './ship';
  * head on the same turned foot.
  */
 
-export type UnitRole = PieceKind | 'tower' | 'rocket' | 'dock' | 'ship';
+export type UnitRole = PieceKind | 'tower' | 'rocket' | 'dock' | 'ship' | 'university';
 
 /** What the scene needs to draw one piece or tower. */
 export interface UnitInstance {
@@ -239,6 +239,19 @@ function build(role: UnitRole, side: 0 | 1): THREE.BufferGeometry {
       break;
     }
 
+    case 'university': {
+      // The fallback when models/university.glb is missing: a low campus — one long hall,
+      // a shorter wing and a portico, so the silhouette reads as a building, not a box.
+      const hall = new THREE.BoxGeometry(0.9, 0.22, 0.62);
+      hall.translate(0, 0.11, 0);
+      const wing = new THREE.BoxGeometry(0.34, 0.16, 0.58);
+      wing.translate(0.3, 0.3, 0);
+      const portico = new THREE.BoxGeometry(0.2, 0.3, 0.2);
+      portico.translate(-0.3, 0.15, 0);
+      parts.push(hall, wing, portico);
+      break;
+    }
+
     case 'dock': {
       // The harbour is authored in **cells** (render/dock.ts), while everything else in
       // this file is authored in piece units and scaled by PIECE_SCALE at the end — the
@@ -317,6 +330,8 @@ export function unitColour(role: UnitRole, side: 0 | 1): string {
   if (role === 'rocket') return ROCKET_COLOUR;
   // Timber, the same for both sides: the tint from a real model does the owning.
   if (role === 'dock') return '#a58758';
+  // Pale stone: a campus is a building, and its model carries the rest of the detail.
+  if (role === 'university') return '#cfc9b8';
   // A ship falls through to the side colour: its hulls are white and black, the same two
   // colours the pieces use, so the flat view agrees with the 3D one about whose fleet is
   // whose.

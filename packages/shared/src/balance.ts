@@ -75,6 +75,10 @@ export const BalanceSchema = z.object({
     rocketShotCost: z.number().int().min(0).max(5000),
     /** A harbour on the coast; the sea takes it back when it rises. */
     dockCost: z.number().int().min(0).max(10000),
+    /** A university: a structure next to the king that unlocks the pawn drill. */
+    universityCost: z.number().int().min(0).max(10000),
+    /** The drill itself: paid once, after the university stands. */
+    pawnUpgradeCost: z.number().int().min(0).max(10000),
     /** A ship, launched from a dock. */
     shipCost: z.number().int().min(0).max(10000),
     /** How far a ship sails in one turn, in cells. */
@@ -238,6 +242,13 @@ const RAW = {
      * the coast instead of next to the king, and it drowns first.
      */
     dockCost: 700,
+    /**
+     * A university: a structure next to the king, and the only way to teach pawns to march
+     * three cells. Expensive because the drill is permanent.
+     */
+    universityCost: 1000,
+    /** What the drill itself costs, paid once, after the building stands. */
+    pawnUpgradeCost: 1000,
     /** A ship: launched from a dock, and no cheaper than the dock that launches it. */
     shipCost: 700,
     /** Five cells a turn, any direction: a ship outruns anything on land. */

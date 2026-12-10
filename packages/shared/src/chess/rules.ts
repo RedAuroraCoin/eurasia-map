@@ -225,6 +225,8 @@ export function createChessGame(size: MapSize, seed: number, ctx: ChessCtx, nowM
     volcanoes: {},
     lava: {},
     sunk: {},
+    universities: {},
+    pawns3: [false, false],
     coins: [start, start],
     winner: null,
     lastMove: null,
@@ -296,6 +298,10 @@ function endTurn(
   const rockets: Record<string, Side> = {};
   for (const [cell, side] of Object.entries(state.rockets)) {
     if (ground(Number(cell)) >= seaLevel) rockets[cell] = side;
+  }
+  const universities: Record<string, Side> = {};
+  for (const [cell, side] of Object.entries(state.universities ?? {})) {
+    if (ground(Number(cell)) >= seaLevel) universities[cell] = side;
   }
   // Ships live on the water: the tide cannot drown them, but a ship whose cell somehow
   // ends up dry is stranded and gone.
@@ -450,6 +456,11 @@ function endTurn(
       delete rockets[cell];
       events.push({ t: 'lavaBurned', cell: Number(cell), pieces: 0, structures: 1 });
     }
+    for (const [cell, side] of Object.entries(universities)) {
+      if (lava[cell] === undefined || !burn(Number(cell), 3, side)) continue;
+      delete universities[cell];
+      events.push({ t: 'lavaBurned', cell: Number(cell), pieces: 0, structures: 1 });
+    }
   }
 
   // Income is paid once a round, and only for the towers that survived the tide:
@@ -467,10 +478,12 @@ function endTurn(
   const towersLost =
     Object.keys(state.towers).length +
     Object.keys(state.rockets).length +
-    Object.keys(state.docks).length -
+    Object.keys(state.docks).length +
+    Object.keys(state.universities ?? {}).length -
     Object.keys(towers).length -
     Object.keys(rockets).length -
-    Object.keys(docks).length;
+    Object.keys(docks).length -
+    Object.keys(universities).length;
   if (drowned > 0 || towersLost > 0)
     events.push({ t: 'drowned', pieces: drowned, towers: towersLost });
   if (seaLevel !== state.seaLevel) events.push({ t: 'sea', level: seaLevel });
@@ -504,6 +517,7 @@ function endTurn(
     ships,
     volcanoes,
     lava,
+    universities,
     winner: decided ? decided.side : null,
   };
 
@@ -560,6 +574,12 @@ export function chessReduce(
       delete docks[String(cmd.to)];
       events.push({ t: 'dockTaken', cell: cmd.to, side: dock.side });
     }
+    const universities = { ...(state.universities ?? {}) };
+    const universitySide = universities[String(cmd.to)];
+    if (universitySide !== undefined) {
+      delete universities[String(cmd.to)];
+      events.push({ t: 'universityTaken', cell: cmd.to, side: universitySide });
+    }
 
     events.push({ t: 'moved', piece: piece.id, from: piece.cell, to: cmd.to });
     if (victim) events.push({ t: 'captured', piece: victim.id, kind: victim.kind, cell: cmd.to });
@@ -573,6 +593,7 @@ export function chessReduce(
         towers,
         rockets,
         docks,
+        universities,
         lastMove: { piece: piece.id, from: piece.cell, to: cmd.to },
       },
       ctx,
@@ -599,6 +620,21 @@ export function chessReduce(
       const ships = [...state.ships, { id, side: state.turn, cell: cmd.cell }];
       events.push({ t: 'shipBuilt', cell: cmd.cell, side: state.turn, cost });
       const next = endTurn({ ...state, ships, coins }, ctx, events, null);
+      return { ok: true, state: next, events };
+    }
+
+    if (kind === 'university') {
+      const cost = BALANCE.chess.universityCost;
+      if (state.coins[state.turn] < cost) return reject(state, 'no_coins');
+      if (!buildSpots(state, ctx).includes(cmd.cell)) return reject(state, 'not_adjacent');
+      const coins: [number, number] = [state.coins[0], state.coins[1]];
+      coins[state.turn] -= cost;
+      const universities: Record<string, Side> = {
+        ...(state.universities ?? {}),
+        [String(cmd.cell)]: state.turn,
+      };
+      events.push({ t: 'universityBuilt', cell: cmd.cell, side: state.turn, cost });
+      const next = endTurn({ ...state, universities, coins }, ctx, events, null);
       return { ok: true, state: next, events };
     }
 
@@ -636,6 +672,25 @@ export function chessReduce(
     events.push({ t: 'built', cell: cmd.cell, side: state.turn, cost });
 
     const next = endTurn({ ...state, towers, coins }, ctx, events, null);
+    return { ok: true, state: next, events };
+  }
+
+  if (cmd.k === 'upgrade') {
+    if (cmd.what !== 'pawns') return reject(state, 'unknown');
+    const cost = BALANCE.chess.pawnUpgradeCost;
+    if (state.coins[state.turn] < cost) return reject(state, 'no_coins');
+    const owns = Object.values(state.universities ?? {}).includes(state.turn);
+    if (!owns) return reject(state, 'no_university');
+    if (state.pawns3?.[state.turn] === true) return reject(state, 'already_upgraded');
+
+    const coins: [number, number] = [state.coins[0], state.coins[1]];
+    coins[state.turn] -= cost;
+    const pawns3: [boolean, boolean] = [
+      state.turn === 0 ? true : (state.pawns3?.[0] ?? false),
+      state.turn === 1 ? true : (state.pawns3?.[1] ?? false),
+    ];
+    events.push({ t: 'upgraded', side: state.turn, what: 'pawns', cost });
+    const next = endTurn({ ...state, pawns3, coins }, ctx, events, null);
     return { ok: true, state: next, events };
   }
 
@@ -810,7 +865,7 @@ export function chessReduce(
     type Hit = {
       cell: number;
       piece: Piece | null;
-      kind: PieceKind | 'tower' | 'rocket' | 'dock' | 'ship';
+      kind: PieceKind | 'tower' | 'rocket' | 'dock' | 'ship' | 'university';
       side: Side;
     };
     const hits: Hit[] = [];
@@ -851,11 +906,13 @@ export function chessReduce(
     const towers = { ...state.towers };
     const rockets = { ...state.rockets };
     const docks = { ...state.docks };
+    const universities = { ...(state.universities ?? {}) };
     const sunk = new Set<number>();
     for (const hit of hits) {
       if (hit.kind === 'tower') delete towers[String(hit.cell)];
       if (hit.kind === 'rocket') delete rockets[String(hit.cell)];
       if (hit.kind === 'dock') delete docks[String(hit.cell)];
+      if (hit.kind === 'university') delete universities[String(hit.cell)];
       if (hit.kind === 'ship') sunk.add(hit.cell);
     }
     const ships = state.ships.filter((ship) => !sunk.has(ship.cell));
@@ -946,7 +1003,12 @@ function structuresInZone(
   state: ChessState,
   cell: number,
   ctx: ChessCtx,
-): { cell: number; kind: 'tower' | 'rocket' | 'dock' | 'ship'; ring: number; side: Side }[] {
+): {
+  cell: number;
+  kind: 'tower' | 'rocket' | 'dock' | 'ship' | 'university';
+  ring: number;
+  side: Side;
+}[] {
   const centre = spotOf(cell, ctx.cols);
   const ringOf = (target: number): number => {
     const spot = spotOf(target, ctx.cols);
@@ -955,7 +1017,7 @@ function structuresInZone(
 
   const out: {
     cell: number;
-    kind: 'tower' | 'rocket' | 'dock' | 'ship';
+    kind: 'tower' | 'rocket' | 'dock' | 'ship' | 'university';
     ring: number;
     side: Side;
   }[] = [];
@@ -973,6 +1035,11 @@ function structuresInZone(
     const target = Number(key);
     const ring = ringOf(target);
     if (ring <= 1) out.push({ cell: target, kind: 'dock', ring, side: dock.side });
+  }
+  for (const [key, side] of Object.entries(state.universities ?? {})) {
+    const target = Number(key);
+    const ring = ringOf(target);
+    if (ring <= 1) out.push({ cell: target, kind: 'university', ring, side });
   }
   // A ship is a target like any other: it is the biggest thing in the water.
   for (const ship of state.ships) {

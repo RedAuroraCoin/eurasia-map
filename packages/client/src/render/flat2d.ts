@@ -29,6 +29,7 @@ const GLYPHS: Record<UnitRole, string> = {
   rocket: 'M',
   dock: '⚓',
   ship: '⛵',
+  university: '🏛',
 };
 
 const glyphFor = (role: UnitRole): string => GLYPHS[role];

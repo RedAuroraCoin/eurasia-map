@@ -74,6 +74,16 @@ export interface ChessState {
   /** Ships at sea: one cell each, water only, and they can fire two cells out. */
   readonly ships: readonly Ship[];
   /**
+   * Universities, keyed by the land cell. They block like a tower and can be taken, and
+   * the first one a side owns unlocks the pawn drill — the same for both if both build one.
+   */
+  readonly universities?: Readonly<Record<string, Side>>;
+  /**
+   * Whether a side has paid for the pawn drill: its pawns then march up to three cells
+   * instead of two. Learning is permanent — burning the university down does not unteach it.
+   */
+  readonly pawns3?: readonly [boolean, boolean];
+  /**
    * Live volcanoes: cell index -> the round it appeared. The stage is derived —
    * `round - spawned` — so a save needs no extra bookkeeping and a replay is exact.
    */
@@ -104,8 +114,10 @@ export type ChessCommand =
       readonly k: 'build';
       readonly cell: number;
       /** A tower (default) or a rocket base; both cost the turn. */
-      readonly kind?: 'tower' | 'rocket' | 'dock' | 'ship';
+      readonly kind?: 'tower' | 'rocket' | 'dock' | 'ship' | 'university';
     }
+  /** Pay to drill the pawns: three cells a march instead of two. Needs a university. */
+  | { readonly k: 'upgrade'; readonly what: 'pawns' }
   /** Fire a rocket at a 3x3 zone: `cell` is the centre of the zone. */
   | { readonly k: 'fire'; readonly cell: number }
   /** Sail a ship up to `shipRange` cells across open water. */
@@ -153,7 +165,7 @@ export type ChessEvent =
       /** What the ball took, if anything stood there. */
       readonly killed: {
         readonly piece: number | null;
-        readonly kind: PieceKind | 'tower' | 'rocket' | 'dock' | 'ship';
+        readonly kind: PieceKind | 'tower' | 'rocket' | 'dock' | 'ship' | 'university';
         readonly side: Side;
       } | null;
     }
@@ -172,7 +184,7 @@ export type ChessEvent =
         readonly cell: number;
         /** The piece that died, when a piece died there. */
         readonly piece: number | null;
-        readonly kind: PieceKind | 'tower' | 'rocket' | 'dock' | 'ship';
+        readonly kind: PieceKind | 'tower' | 'rocket' | 'dock' | 'ship' | 'university';
         readonly side: Side;
       }[];
       /** How many things stood in the zone, hit or not. */
@@ -201,6 +213,24 @@ export type ChessEvent =
       readonly cell: number;
       readonly pieces: number;
       readonly structures: number;
+    }
+  | {
+      readonly t: 'universityBuilt';
+      readonly cell: number;
+      readonly side: Side;
+      readonly cost: number;
+    }
+  | {
+      readonly t: 'universityTaken';
+      readonly cell: number;
+      readonly side: Side;
+    }
+  | {
+      /** A side paid for the pawn drill: its pawns march three cells from now on. */
+      readonly t: 'upgraded';
+      readonly side: Side;
+      readonly what: 'pawns';
+      readonly cost: number;
     }
   | {
       /** A rocket hit a volcano and blew the ground out under it. */
@@ -245,6 +275,8 @@ export type ChessErrorCode =
   | 'no_rocket'
   | 'out_of_range'
   | 'no_target'
+  | 'no_university'
+  | 'already_upgraded'
   | 'flooded'
   | 'unknown';
 

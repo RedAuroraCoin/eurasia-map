@@ -99,7 +99,10 @@ export function legalTargets(state: ChessState, piece: Piece, ctx: ChessCtx): nu
 
   const structureOwner = (cell: number): Side | null => {
     const side =
-      state.towers[String(cell)] ?? state.rockets[String(cell)] ?? state.docks[String(cell)]?.side;
+      state.towers[String(cell)] ??
+      state.rockets[String(cell)] ??
+      state.docks[String(cell)]?.side ??
+      state.universities?.[String(cell)];
     return side === undefined ? null : (side as Side);
   };
 
@@ -155,16 +158,16 @@ export function legalTargets(state: ChessState, piece: Piece, ctx: ChessCtx): nu
       }
       break;
     case 'pawn': {
-      // A pawn walks in a straight line — one of the four directions — one or two
-      // squares, at any time. The two-square step is no longer a privilege of the
-      // starting square: a pawn is slow enough with the sea rising behind it.
+      // A pawn walks in a straight line — one of the four directions — at any time. Two
+      // squares as a rule, three once its side has paid for the university drill.
+      const steps = state.pawns3?.[piece.side] === true ? 3 : 2;
       for (const [dr, dc] of ORTHO) {
-        const first = cellOf(row + dr, col + dc, ctx);
-        if (first === null || entry(first) !== 2) continue;
-        out.push(first);
-        // It never jumps: the second square has to be free as well.
-        const second = cellOf(row + dr * 2, col + dc * 2, ctx);
-        if (second !== null && entry(second) === 2) out.push(second);
+        // It never jumps: every square of the march has to be free, or the walk stops.
+        for (let step = 1; step <= steps; step++) {
+          const cell = cellOf(row + dr * step, col + dc * step, ctx);
+          if (cell === null || entry(cell) !== 2) break;
+          out.push(cell);
+        }
       }
       // But it still fights on the diagonals only: one step, one direction for
       // walking and another for taking, the way a pawn always has.
@@ -192,7 +195,8 @@ export function buildSpots(state: ChessState, ctx: ChessCtx): number[] {
       state.lava[String(cell)] === undefined &&
       !taken.has(cell) &&
       state.towers[String(cell)] === undefined &&
-      state.rockets[String(cell)] === undefined,
+      state.rockets[String(cell)] === undefined &&
+      state.universities?.[String(cell)] === undefined,
   );
 }
 

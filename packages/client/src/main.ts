@@ -85,7 +85,8 @@ let chessSelected: number | null = null;
 /** A selected ship: it sails or fires instead of moving a piece. */
 let shipSelected: number | null = null;
 /** Both are a turn instead of a move, so only one can be armed at a time. */
-let chessAction: 'none' | 'tower' | 'rocket' | 'pawn' | 'fire' | 'dock' | 'ship' = 'none';
+let chessAction: 'none' | 'tower' | 'rocket' | 'pawn' | 'fire' | 'dock' | 'ship' | 'university' =
+  'none';
 /** What the last refresh told the view to draw, kept for the tests. */
 let hints: MoveHint[] = [];
 /** The blast area under the pointer while a rocket is armed. */
@@ -220,6 +221,25 @@ const handlers: AppHandlers = {
     );
     refreshRocketGlow();
     refreshHints();
+  },
+  onUniversity: () => {
+    if (!chess) return;
+    chessAction = chessAction === 'university' ? 'none' : 'university';
+    chessSelected = null;
+    app.setAction(chessAction);
+    app.setMessage(
+      chessAction === 'university'
+        ? t.chess.universityBuilding
+        : t.chess.buildUniversity(BALANCE.chess.universityCost),
+      'info',
+    );
+    refreshRocketGlow();
+    refreshHints();
+  },
+  onUpgrade: () => {
+    if (!chess) return;
+    // The drill is bought outright: no aiming, no cell to pick.
+    applyChess(chessReduce(chess, { k: 'upgrade', what: 'pawns' }, chessCtx()), 0);
   },
   onFire: () => {
     if (!chess) return;
@@ -361,6 +381,10 @@ function describeError(code: string): string {
       return t.messages.taken;
     case 'not_adjacent':
       return t.messages.notAdjacent;
+    case 'no_university':
+      return t.chess.noUniversity;
+    case 'already_upgraded':
+      return t.chess.alreadyUpgraded;
     case 'not_coastal':
       return t.chess.noDockSpot;
     case 'no_dock':
@@ -672,6 +696,10 @@ const unitsOf = (game: ChessState): UnitInstance[] => {
   Object.entries(game.rockets).forEach(([cell, side], index) => {
     out.push({ id: 20_000 + index, role: 'rocket', side, cell: Number(cell) });
   });
+  Object.entries(game.universities ?? {}).forEach(([cell, side], index) => {
+    // A campus is a structure like a tower: one cell, no second half.
+    out.push({ id: 50_000 + index, role: 'university', side, cell: Number(cell) });
+  });
   Object.entries(game.docks).forEach(([cell, dock], index) => {
     // A harbour is one cell on the shore, like a tower — no second cell to draw.
     out.push({ id: 30_000 + index, role: 'dock', side: dock.side, cell: Number(cell) });
@@ -777,6 +805,9 @@ function applyChess(result: ReturnType<typeof chessReduce>, cost = BALANCE.chess
     if (event.t === 'rocketBuilt') app.setMessage(t.chess.rocketBuilt, 'good');
     if (event.t === 'dockBuilt') app.setMessage(t.chess.dockBuilt, 'good');
     if (event.t === 'shipBuilt') app.setMessage(t.chess.shipBuilt, 'good');
+    if (event.t === 'universityBuilt') app.setMessage(t.chess.universityBuilt, 'good');
+    if (event.t === 'universityTaken') app.setMessage(t.chess.universityTaken, 'info');
+    if (event.t === 'upgraded') app.setMessage(t.chess.upgraded, 'good');
     if (event.t === 'dockTaken') app.setMessage(t.chess.dockTaken, 'info');
     if (event.t === 'sailed') app.setMessage(t.chess.sailed, 'info');
     if (event.t === 'sunk') {
@@ -937,6 +968,12 @@ function refreshHints(): void {
   }
 
   if (chessAction === 'rocket') {
+    hints = buildSpots(chess, chessCtx()).map((cell) => ({ cell, kind: 'build' as const }));
+    view.setHints(hints);
+    return;
+  }
+
+  if (chessAction === 'university') {
     hints = buildSpots(chess, chessCtx()).map((cell) => ({ cell, kind: 'build' as const }));
     view.setHints(hints);
     return;
@@ -1191,6 +1228,14 @@ function chessClick(cell: number): void {
     applyChess(
       chessReduce(chess, { k: 'build', cell, kind: 'rocket' }, chessCtx()),
       BALANCE.chess.rocketCost,
+    );
+    return;
+  }
+
+  if (chessAction === 'university') {
+    applyChess(
+      chessReduce(chess, { k: 'build', cell, kind: 'university' }, chessCtx()),
+      BALANCE.chess.universityCost,
     );
     return;
   }

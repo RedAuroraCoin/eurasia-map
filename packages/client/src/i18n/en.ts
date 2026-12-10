@@ -53,6 +53,18 @@ export const en = {
     noRocket: 'No rocket base to fire from',
     outOfRange: 'Out of range: a base reaches seven cells',
     noTarget: 'Nothing to hit in that zone',
+    buildUniversity: (cost: number) => `University · ${cost}`,
+    universityTitle: (cost: number) =>
+      `Spend the turn and ${cost} coins on a university next to the king: it unlocks the pawn drill`,
+    universityBuilding: 'Pick a cell next to the king for the university',
+    universityBuilt: 'University built',
+    universityTaken: 'The university was taken',
+    upgradePawns: (cost: number) => `Drill · ${cost}`,
+    upgradeTitle: (cost: number) =>
+      `Pay ${cost} coins once: every pawn of yours marches three cells instead of two`,
+    upgraded: 'The pawns are drilled: three cells a march',
+    noUniversity: 'A drill needs a university beside the king',
+    alreadyUpgraded: 'Your pawns are already drilled',
     buildDock: (cost: number) => `Dock · ${cost}`,
     dockTitle: (cost: number) =>
       `Spend the turn and ${cost} coins on a harbour: coastal land only, and the tide takes it`,

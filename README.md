@@ -21,6 +21,9 @@ twelve material colours, turned a quarter so the bow faces +x and seated a draft
 each one falls back to the procedural hull in `render/ship.ts` if its file is missing. The
 castles are the only other models to fetch.
 
+`models/university.glb` is a campus, fitted to one cell by its footprint; a university
+unlocks the pawn drill, which lets every pawn march three cells instead of two.
+
 The panel offers four settings — map, size (hidden in chess, the board is always 1600),
 quality and theme. Everything else is a decision: chess is the game, the relief is raised,
 both sides are drawn, the glow is on and the sea rises.

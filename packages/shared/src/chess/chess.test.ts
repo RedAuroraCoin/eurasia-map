@@ -1800,3 +1800,135 @@ describe('a rocket into a volcano', () => {
     if (!noBase.ok) expect(noBase.code).toBe('no_rocket');
   });
 });
+
+describe('the university', () => {
+  // Flat 8x8 island again: every cell is land at 500 m, so only the rules matter.
+  const at = (row: number, col: number): number => row * 8 + col;
+  const flat: ChessCtx = {
+    isLand: () => true,
+    elev: Array.from({ length: 64 }, () => 500),
+    rows: 8,
+    cols: 8,
+    cellCount: 64,
+  };
+
+  const game = (extra: Partial<ChessState> = {}): ChessState =>
+    state([piece(1, 0, 'king', at(3, 3)), piece(2, 1, 'king', at(7, 7))], {
+      coins: [3000, 3000],
+      ...extra,
+    });
+
+  it('goes next to the king for 1000', () => {
+    const out = chessReduce(game(), { k: 'build', cell: at(3, 4), kind: 'university' }, flat);
+    expect(out.ok).toBe(true);
+    if (!out.ok) return;
+    expect(out.state.universities?.[String(at(3, 4))]).toBe(0);
+    expect(out.state.coins[0]).toBe(3000 - BALANCE.chess.universityCost);
+    expect(out.events.find((event) => event.t === 'universityBuilt')).toMatchObject({
+      cell: at(3, 4),
+      cost: 1000,
+    });
+
+    // Far from the king it is refused, like a tower.
+    const far = chessReduce(game(), { k: 'build', cell: at(0, 0), kind: 'university' }, flat);
+    expect(far.ok).toBe(false);
+    if (!far.ok) expect(far.code).toBe('not_adjacent');
+
+    const broke = chessReduce(
+      game({ coins: [999, 0] }),
+      {
+        k: 'build',
+        cell: at(3, 4),
+        kind: 'university',
+      },
+      flat,
+    );
+    expect(broke.ok).toBe(false);
+    if (!broke.ok) expect(broke.code).toBe('no_coins');
+  });
+
+  it('teaches every pawn to march three cells, for another 1000', () => {
+    const built = chessReduce(game(), { k: 'build', cell: at(3, 4), kind: 'university' }, flat);
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+
+    const before = chessReduce(
+      { ...built.state, turn: 0, coins: [3000, 3000] },
+      { k: 'upgrade', what: 'pawns' },
+      flat,
+    );
+    expect(before.ok).toBe(true);
+    if (!before.ok) return;
+    expect(before.state.pawns3).toEqual([true, false]);
+    expect(before.state.coins[0]).toBe(3000 - BALANCE.chess.pawnUpgradeCost);
+    expect(before.events.find((event) => event.t === 'upgraded')).toMatchObject({
+      side: 0,
+      what: 'pawns',
+      cost: 1000,
+    });
+
+    // A pawn now reaches the third cell down its column.
+    const drilled = {
+      ...before.state,
+      turn: 0 as const,
+      pieces: [...before.state.pieces, piece(9, 0, 'pawn', at(0, 0))],
+    };
+    const pawn = drilled.pieces.find((p) => p.id === 9) as Piece;
+    const steps = legalTargets(drilled, pawn, flat).sort((a, b) => a - b);
+    expect(steps).toContain(at(1, 0));
+    expect(steps).toContain(at(2, 0));
+    expect(steps).toContain(at(3, 0));
+
+    // And a second payment is refused.
+    const again = chessReduce(
+      { ...drilled, coins: [3000, 3000] },
+      { k: 'upgrade', what: 'pawns' },
+      flat,
+    );
+    expect(again.ok).toBe(false);
+    if (!again.ok) expect(again.code).toBe('already_upgraded');
+  });
+
+  it('does not drill anything without a university', () => {
+    const out = chessReduce(game(), { k: 'upgrade', what: 'pawns' }, flat);
+    expect(out.ok).toBe(false);
+    if (!out.ok) expect(out.code).toBe('no_university');
+  });
+
+  it('is a structure: it blocks its own side and can be taken', () => {
+    const tower = state(
+      [piece(1, 0, 'king', at(3, 3)), piece(2, 1, 'king', at(7, 7)), piece(5, 0, 'rook', at(3, 0))],
+      { universities: { [String(at(3, 2))]: 0 }, coins: [0, 0] },
+    );
+    const rook = tower.pieces.find((p) => p.id === 5) as Piece;
+    expect(legalTargets(tower, rook, flat)).not.toContain(at(3, 2));
+
+    const enemy = { ...tower, universities: { [String(at(3, 2))]: 1 as const } };
+    expect(legalTargets(enemy, rook, flat)).toContain(at(3, 2));
+    const taken = chessReduce(enemy, { k: 'move', piece: 5, to: at(3, 2) }, flat);
+    expect(taken.ok).toBe(true);
+    if (!taken.ok) return;
+    expect(taken.state.universities?.[String(at(3, 2))]).toBeUndefined();
+    expect(taken.events.find((event) => event.t === 'universityTaken')).toMatchObject({ side: 1 });
+  });
+
+  it('drowns with the ground it stands on', () => {
+    const ctx = {
+      ...flat,
+      elev: Array.from({ length: 64 }, (_, cell) => (cell === at(3, 4) ? 100 : 500)),
+    };
+    const out = chessReduce(
+      state([piece(1, 0, 'king', at(3, 3)), piece(2, 1, 'king', at(7, 7))], {
+        universities: { [String(at(3, 4))]: 0 },
+        round: 199,
+        seaLevel: 100,
+        turn: 1,
+      }),
+      { k: 'move', piece: 2, to: at(7, 6) },
+      ctx,
+    );
+    expect(out.ok).toBe(true);
+    if (!out.ok) return;
+    expect(out.state.universities?.[String(at(3, 4))]).toBeUndefined();
+  });
+});

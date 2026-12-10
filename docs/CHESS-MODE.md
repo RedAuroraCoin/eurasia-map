@@ -232,6 +232,23 @@ and under a unit tall. It is a placeholder while the real harbour waits for a mo
 The rule is the coast itself, not a radius: `dockSpots()` walks the board, keeps dry land
 with a water neighbour, and rejects anything occupied, built on, or under lava.
 
+## The university
+
+A **University · 1000** goes on a cell next to the king, like a tower: it blocks, it can be
+taken, the tide takes it and lava burns it. Its model is `models/university.glb` — a wide
+campus, fitted to one cell **by its footprint** (`normalizeUniversity`), so it stays a long
+low building instead of the tower block a unit-box fit would make.
+
+What it is for: **Drill · 1000**, paid once. Every pawn of that side then marches **three
+cells** instead of two, for the rest of the game — including pawns recruited later, and
+including after the campus is gone. The drill is learning, not a building.
+
+- the drill is an action like any other: it costs the turn
+- it needs a university of your own standing at the moment of purchase (`no_university`)
+- once bought, a second payment is refused (`already_upgraded`)
+- pawns still **capture** one step on the diagonal, and never jump: a three-cell march stops
+  at the first occupied cell
+
 ## Ships
 
 A **Ship** button sits next to the dock. It costs **700**, and it is launched from a dock

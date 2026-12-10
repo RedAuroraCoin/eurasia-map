@@ -264,6 +264,36 @@ describe('the chess save', () => {
     expect(parseChess(raw, ctx)).toBeNull();
   });
 
+  it('keeps universities and the pawn drill', () => {
+    const game = fresh();
+    const raw = JSON.parse(JSON.stringify(game)) as Record<string, unknown>;
+    raw.universities = { '5': 1 };
+    raw.pawns3 = [false, true];
+    const parsed = parseChess(raw, ctx);
+    expect(parsed?.universities).toEqual({ '5': 1 });
+    expect(parsed?.pawns3).toEqual([false, true]);
+  });
+
+  it('loads a game from before the university existed', () => {
+    const game = fresh();
+    const raw = JSON.parse(JSON.stringify(game)) as Record<string, unknown>;
+    delete raw.universities;
+    delete raw.pawns3;
+    const parsed = parseChess(raw, ctx);
+    // Missing is empty, not corrupt.
+    expect(parsed?.universities).toEqual({});
+    expect(parsed?.pawns3).toEqual([false, false]);
+  });
+
+  it('refuses a drill that is not two flags', () => {
+    const game = fresh();
+    const raw = JSON.parse(JSON.stringify(game)) as Record<string, unknown>;
+    raw.pawns3 = [true];
+    expect(parseChess(raw, ctx)).toBeNull();
+    raw.pawns3 = ['yes', true];
+    expect(parseChess(raw, ctx)).toBeNull();
+  });
+
   it('clears the save', () => {
     const storage = new MemoryStorage();
     saveChessGame(storage, fresh());

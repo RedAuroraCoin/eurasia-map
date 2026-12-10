@@ -792,7 +792,9 @@ describe('single-player shell', () => {
       `Dock · ${BALANCE.chess.dockCost}`,
       `Ship · ${BALANCE.chess.shipCost}`,
       `Rocket · ${BALANCE.chess.rocketCost}`,
+      `University · ${BALANCE.chess.universityCost}`,
       `Pawn · ${BALANCE.chess.pawnCost}`,
+      `Drill · ${BALANCE.chess.pawnUpgradeCost}`,
       `Fire · ${BALANCE.chess.rocketShotCost}`,
     ]);
 

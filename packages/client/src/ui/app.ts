@@ -17,6 +17,8 @@ export interface AppHandlers {
   onRecruit: () => void;
   /** Chess only: arm a rocket base for the next click. */
   onRocket: () => void;
+  onUniversity: () => void;
+  onUpgrade: () => void;
   /** Chess only: arm the rockets for a shot at the next click. */
   onFire: () => void;
   /** Chess only: arm a dock, which may go anywhere on the coast. */
@@ -71,6 +73,8 @@ export class App {
   private readonly onBuild: () => void;
   private readonly onRecruit: () => void;
   private readonly onRocket: () => void;
+  private readonly onUniversity: () => void;
+  private readonly onUpgrade: () => void;
   private readonly onFire: () => void;
   private readonly onDock: () => void;
   private readonly onShip: () => void;
@@ -79,6 +83,8 @@ export class App {
   private shipButton!: HTMLButtonElement;
   private recruitButton!: HTMLButtonElement;
   private rocketButton!: HTMLButtonElement;
+  private universityButton!: HTMLButtonElement;
+  private upgradeButton!: HTMLButtonElement;
   private fireButton!: HTMLButtonElement;
   /** Always on screen in chess: building is the other half of a turn. */
   private buildBar!: HTMLElement;
@@ -90,6 +96,8 @@ export class App {
     this.onBuild = handlers.onBuild;
     this.onRecruit = handlers.onRecruit;
     this.onRocket = handlers.onRocket;
+    this.onUniversity = handlers.onUniversity;
+    this.onUpgrade = handlers.onUpgrade;
     this.onFire = handlers.onFire;
     this.onDock = handlers.onDock;
     this.onShip = handlers.onShip;
@@ -278,6 +286,20 @@ export class App {
       on: { click: () => this.onRocket() },
     }) as HTMLButtonElement;
 
+    this.universityButton = h('button', {
+      class: 'button build-action',
+      text: t.chess.buildUniversity(BALANCE.chess.universityCost),
+      attrs: { type: 'button', title: t.chess.universityTitle(BALANCE.chess.universityCost) },
+      on: { click: () => this.onUniversity() },
+    }) as HTMLButtonElement;
+
+    this.upgradeButton = h('button', {
+      class: 'button build-action upgrade-action',
+      text: t.chess.upgradePawns(BALANCE.chess.pawnUpgradeCost),
+      attrs: { type: 'button', title: t.chess.upgradeTitle(BALANCE.chess.pawnUpgradeCost) },
+      on: { click: () => this.onUpgrade() },
+    }) as HTMLButtonElement;
+
     this.fireButton = h('button', {
       class: 'button build-action fire-action',
       text: t.chess.fire(BALANCE.chess.rocketShotCost),
@@ -413,7 +435,9 @@ export class App {
       this.dockButton,
       this.shipButton,
       this.rocketButton,
+      this.universityButton,
       this.recruitButton,
+      this.upgradeButton,
       this.fireButton,
     );
     this.stage.append(this.buildBar);
@@ -449,13 +473,16 @@ export class App {
    * Which "instead of a move" action is armed, if any: building a tower and
    * recruiting a pawn are both turns, so only one can be picked at a time.
    */
-  setAction(action: 'none' | 'tower' | 'rocket' | 'pawn' | 'fire' | 'dock' | 'ship'): void {
+  setAction(
+    action: 'none' | 'tower' | 'rocket' | 'pawn' | 'fire' | 'dock' | 'ship' | 'university',
+  ): void {
     this.buildButton.classList.toggle('armed', action === 'tower');
     this.dockButton.classList.toggle('armed', action === 'dock');
     this.shipButton.classList.toggle('armed', action === 'ship');
     this.rocketButton.classList.toggle('armed', action === 'rocket');
     this.recruitButton.classList.toggle('armed', action === 'pawn');
     this.fireButton.classList.toggle('armed', action === 'fire');
+    this.universityButton.classList.toggle('armed', action === 'university');
   }
 
   /** Turn, round, both wallets and the sea: everything the mode needs at a glance. */

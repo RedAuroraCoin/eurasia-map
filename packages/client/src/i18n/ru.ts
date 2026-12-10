@@ -54,6 +54,18 @@ export const ru: Dict = {
     noRocket: 'Стрелять не из чего: нет ракетной установки',
     outOfRange: 'Вне досягаемости: установка бьёт на семь клеток',
     noTarget: 'В этой зоне нечего поражать',
+    buildUniversity: (cost: number) => `Университет · ${cost}`,
+    universityTitle: (cost: number) =>
+      `Потратить ход и ${cost} монет на университет рядом с королём: он открывает обучение пешек`,
+    universityBuilding: 'Выберите клетку рядом с королём для университета',
+    universityBuilt: 'Университет построен',
+    universityTaken: 'Университет захвачен',
+    upgradePawns: (cost: number) => `Обучение · ${cost}`,
+    upgradeTitle: (cost: number) =>
+      `Заплатить ${cost} монет один раз: все ваши пешки ходят на три клетки вместо двух`,
+    upgraded: 'Пешки обучены: три клетки за ход',
+    noUniversity: 'Для обучения нужен университет рядом с королём',
+    alreadyUpgraded: 'Ваши пешки уже обучены',
     buildDock: (cost: number) => `Док · ${cost}`,
     dockTitle: (cost: number) =>
       `Потратить ход и ${cost} монет на док: только прибрежная суша, и прилив его заберёт`,

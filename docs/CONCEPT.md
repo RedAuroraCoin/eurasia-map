@@ -55,6 +55,9 @@ cannot be taken without taking the tower, and the tower keeps paying its 10 a ro
   Aimed at a **volcano**, it does not roll at all: the crater and its eight neighbours are
   blown out of the map and become open sea for good — the only way to take land away, as
   opposed to the tide covering it.
+- **University · 1000** — next to the king. **Drill · 1000** more, once: every pawn of that
+  side marches **three** cells instead of two for the rest of the game. The drill outlives
+  the building.
 - **Dock · 700** — one coastal cell, next to the king. It is the way to the sea, and it is
   the first thing the tide takes.
 - **Ship · 700** — launched from the water beside one of your docks. Sails **five cells** a

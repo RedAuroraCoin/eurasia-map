@@ -42,6 +42,37 @@ export const SHIP_MODEL_URLS: readonly [string, string] = [
   'models/ship-black.glb',
 ];
 
+/**
+ * The university: a wide campus building, supplied as a model. 18 x 13 units across and
+ * 6.87 tall, vertex colours, 1 472 triangles.
+ */
+export const UNIVERSITY_MODEL_URL = 'models/university.glb';
+
+/**
+ * Fit the campus to one cell **by its footprint**, not by its height: a building three times
+ * wider than it is tall, squeezed into the unit box the castles use, becomes a tower block
+ * that looks nothing like the file. Fit the footprint and the height follows — 0.38 of a
+ * cell of roof, which is what a campus looks like from above.
+ */
+export function normalizeUniversity(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
+  geometry.computeBoundingBox();
+  const box = geometry.boundingBox;
+  if (!box) return geometry;
+
+  const size = new THREE.Vector3();
+  box.getSize(size);
+  const widest = Math.max(size.x, size.z);
+  const scale = widest > 1e-6 ? 1 / widest : 1;
+  const centre = new THREE.Vector3();
+  box.getCenter(centre);
+
+  geometry.translate(-centre.x, -box.min.y, -centre.z);
+  geometry.scale(scale, scale, scale);
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
 /** The length both hulls are fitted to, in cells. */
 export const SHIP_MODEL_LENGTH = 1.4;
 

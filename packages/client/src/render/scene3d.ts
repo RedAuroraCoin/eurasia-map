@@ -14,7 +14,14 @@ import {
 import { createCastleGeometry, towerFromCastle } from './castle';
 import { createKingGeometry } from './king';
 import { createStormLook, type StormLook } from './storm-look';
-import { loadRawModel, loadSideModels, normalizeShipModel, SHIP_MODEL_URLS } from './model';
+import {
+  loadRawModel,
+  loadSideModels,
+  normalizeShipModel,
+  normalizeUniversity,
+  SHIP_MODEL_URLS,
+  UNIVERSITY_MODEL_URL,
+} from './model';
 import { createRocketGeometry } from './rocket';
 import { FIRE_PARTS, HALO_OUTER, firePartY } from './fire';
 import { SINK_DELAY_MS, blastFrame } from './blast';
@@ -322,6 +329,23 @@ export class Scene3D implements View {
   }
 
   /**
+   * The university model, fetched once. Like the castles: the file lands late, the units
+   * are rebuilt, and without it the procedural campus stands in.
+   */
+  private loadUniversityOnce(): void {
+    if (this.universityRequested) return;
+    this.universityRequested = true;
+    void loadRawModel(UNIVERSITY_MODEL_URL).then((geometry) => {
+      if (!geometry) return;
+      this.universityGeometry?.dispose();
+      this.universityGeometry = normalizeUniversity(geometry);
+      if (this.lastUnits.some((unit) => unit.role === 'university')) {
+        this.setUnits(this.lastUnits);
+      }
+    });
+  }
+
+  /**
    * A side's supplied hull, fetched once. A missing file costs that fleet its detail and
    * nothing else — the procedural ship stands in.
    */
@@ -432,6 +456,9 @@ export class Scene3D implements View {
   private sunkCells: ReadonlySet<number> = new Set();
   /** Pending rebuild while the explosion finishes over the ground that is about to go. */
   private sunkTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The campus, fetched once. Null keeps the procedural building. */
+  private universityGeometry: THREE.BufferGeometry | null = null;
+  private universityRequested = false;
   /** One supplied hull per side; null keeps that fleet's procedural ship. */
   private shipModels: [THREE.BufferGeometry | null, THREE.BufferGeometry | null] = [null, null];
   private shipRequested: [boolean, boolean] = [false, false];
@@ -1140,6 +1167,7 @@ export class Scene3D implements View {
         this.loadShipModel(side);
       }
     }
+    if (units.some((unit) => unit.role === 'university')) this.loadUniversityOnce();
     for (const mesh of this.unitMeshes) {
       this.scene.remove(mesh);
       (mesh.material as THREE.Material).dispose();
@@ -1170,7 +1198,8 @@ export class Scene3D implements View {
       // would be one flat square of the owner's colour.
       // A fleet sails its supplied hull when there is one; otherwise the code draws it.
       const ship = first.role === 'ship' ? this.shipModels[first.side] : null;
-      const model = castle ?? rocket ?? ship;
+      const campus = first.role === 'university' ? this.universityGeometry : null;
+      const model = castle ?? rocket ?? ship ?? campus;
       const painted = model !== null || first.role === 'dock' || first.role === 'ship';
       // A ship is white or black *by design*, so it takes no tint at all: any lean towards
       // the owner colour would blur the one thing that tells the fleets apart.
@@ -1807,6 +1836,8 @@ export class Scene3D implements View {
     this.sunkTimer = null;
     for (const geometry of this.shipModels) geometry?.dispose();
     this.shipModels = [null, null];
+    this.universityGeometry?.dispose();
+    this.universityGeometry = null;
     this.composer?.dispose();
     this.composer = null;
     this.bloom = null;

@@ -118,6 +118,8 @@ export function parseChess(raw: unknown, ctx: ChessCtx): ChessState | null {
     volcanoes,
     lava,
     sunk: savedSunk,
+    universities: savedUniversities,
+    pawns3: savedPawns3,
     coins,
     winner,
     lastMove,
@@ -248,6 +250,24 @@ export function parseChess(raw: unknown, ctx: ChessCtx): ChessState | null {
   // games where nothing has sunk yet.
   const sunkMap = cellRoundMap(savedSunk, ctx);
   if (sunkMap === null) return null;
+  // Universities arrived with the pawn drill: a game from before it has none.
+  const universityMap: Record<string, Side> = {};
+  if (savedUniversities !== undefined) {
+    if (!isRecord(savedUniversities)) return null;
+    for (const [key, value] of Object.entries(savedUniversities)) {
+      const cell = Number(key);
+      if (!Number.isInteger(cell) || cell < 0 || cell >= ctx.cellCount) return null;
+      if (!isSide(value)) return null;
+      universityMap[key] = value;
+    }
+  }
+  // The drill itself: two flags, and anything else is corruption.
+  let pawns3: [boolean, boolean] = [false, false];
+  if (savedPawns3 !== undefined) {
+    if (!Array.isArray(savedPawns3) || savedPawns3.length !== 2) return null;
+    if (savedPawns3.some((value) => typeof value !== 'boolean')) return null;
+    pawns3 = [savedPawns3[0] as boolean, savedPawns3[1] as boolean];
+  }
 
   let last: ChessState['lastMove'] = null;
   if (isRecord(lastMove)) {
@@ -270,6 +290,8 @@ export function parseChess(raw: unknown, ctx: ChessCtx): ChessState | null {
     volcanoes: volcanoMap,
     lava: lavaMap,
     sunk: sunkMap,
+    universities: universityMap,
+    pawns3,
     coins: [Math.floor(coins[0] as number), Math.floor(coins[1] as number)],
     winner: winner === null ? null : (winner as Side),
     lastMove: last,
