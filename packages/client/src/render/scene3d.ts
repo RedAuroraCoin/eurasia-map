@@ -17,7 +17,7 @@ import { createStormLook, type StormLook } from './storm-look';
 import { loadRawModel, loadSideModels, normalizeShipModel, SHIP_MODEL_URLS } from './model';
 import { createRocketGeometry } from './rocket';
 import { FIRE_PARTS, HALO_OUTER, firePartY } from './fire';
-import { blastFrame } from './blast';
+import { SINK_DELAY_MS, blastFrame } from './blast';
 import { createLavaGeometry, LAVA_COLOURS, lavaPulse } from './lava';
 import {
   createBandGeometry,
@@ -430,6 +430,8 @@ export class Scene3D implements View {
   private lastUnits: readonly UnitInstance[] = [];
   /** Cells the rules treat as gone; the terrain under them is not drawn. */
   private sunkCells: ReadonlySet<number> = new Set();
+  /** Pending rebuild while the explosion finishes over the ground that is about to go. */
+  private sunkTimer: ReturnType<typeof setTimeout> | null = null;
   /** One supplied hull per side; null keeps that fleet's procedural ship. */
   private shipModels: [THREE.BufferGeometry | null, THREE.BufferGeometry | null] = [null, null];
   private shipRequested: [boolean, boolean] = [false, false];
@@ -629,8 +631,22 @@ export class Scene3D implements View {
       }
       if (same) return;
     }
+
+    const grew = [...next].some((cell) => !this.sunkCells.has(cell));
     this.sunkCells = next;
-    this.rebuildTerrain();
+    if (!grew) {
+      // Ground does not come back in this game: a smaller set is a new board, not a repair.
+      this.rebuildTerrain();
+      return;
+    }
+
+    // Let the explosion play before the ground falls away: the fireball is already at full
+    // size, so the plate under it disappears inside the flash instead of popping out first.
+    if (this.sunkTimer !== null) clearTimeout(this.sunkTimer);
+    this.sunkTimer = setTimeout(() => {
+      this.sunkTimer = null;
+      this.rebuildTerrain();
+    }, SINK_DELAY_MS);
   }
 
   private rebuildTerrain(): void {
@@ -1787,6 +1803,8 @@ export class Scene3D implements View {
       (this.lavaMesh.material as THREE.Material).dispose();
       this.lavaMesh = null;
     }
+    if (this.sunkTimer !== null) clearTimeout(this.sunkTimer);
+    this.sunkTimer = null;
     for (const geometry of this.shipModels) geometry?.dispose();
     this.shipModels = [null, null];
     this.composer?.dispose();

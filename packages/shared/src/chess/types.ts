@@ -203,8 +203,10 @@ export type ChessEvent =
       readonly structures: number;
     }
   | {
-      /** A rocket hit a volcano and blew the ground out from under it. */
+      /** A rocket hit a volcano and blew the ground out under it. */
       readonly t: 'sunk';
+      /** The crater: where the explosion is drawn. */
+      readonly cell: number;
       readonly cells: readonly number[];
       readonly side: Side;
       readonly pieces: number;

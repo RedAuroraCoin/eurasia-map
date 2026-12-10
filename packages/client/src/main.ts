@@ -780,6 +780,10 @@ function applyChess(result: ReturnType<typeof chessReduce>, cost = BALANCE.chess
     if (event.t === 'dockTaken') app.setMessage(t.chess.dockTaken, 'info');
     if (event.t === 'sailed') app.setMessage(t.chess.sailed, 'info');
     if (event.t === 'sunk') {
+      // The same explosion as a rocket, over the whole crater: the ground does not simply
+      // vanish, it is blown out.
+      blast = zoneCells(event.cell, true);
+      view.playBlast(blast);
       app.setMessage(t.chess.sunk(event.cells.length, event.pieces + event.structures), 'good');
     }
     if (event.t === 'cannon') {

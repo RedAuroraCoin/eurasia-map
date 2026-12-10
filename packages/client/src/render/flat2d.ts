@@ -10,7 +10,7 @@ import {
 import { buildBuildings, ownerTint } from './geometry';
 import { SIDE_COLOURS, TOWER_COLOURS, type UnitInstance, type UnitRole } from './pieces';
 import { HINT_COLOURS, ZONE_COLOURS, type MoveHint } from './hints';
-import { blastFrame } from './blast';
+import { SINK_DELAY_MS, blastFrame } from './blast';
 import { flatLayout } from './grid';
 import type { View, VolcanoCell, ZoneCell } from './scene3d';
 import { LAVA_COLOURS } from './lava';
@@ -62,6 +62,7 @@ export class Flat2D implements View {
   private lava: number[] = [];
   /** Cells the rules treat as gone: painted as open sea. */
   private sunk: ReadonlySet<number> = new Set();
+  private sunkTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -117,7 +118,19 @@ export class Flat2D implements View {
 
   /** Ground an eruption removed: painted as sea, the same as a drowned cell. */
   setSunk(cells: readonly number[] | null): void {
-    this.sunk = new Set(cells ?? []);
+    const next = new Set(cells ?? []);
+    const grew = [...next].some((cell) => !this.sunk.has(cell));
+    if (!grew) {
+      this.sunk = next;
+      return;
+    }
+    // The same half-second the 3D view waits: the explosion plays over the ground, then
+    // the sea takes it. Without this the cell turns blue before the fireball arrives.
+    if (this.sunkTimer !== null) clearTimeout(this.sunkTimer);
+    this.sunkTimer = setTimeout(() => {
+      this.sunkTimer = null;
+      this.sunk = next;
+    }, SINK_DELAY_MS);
   }
 
   /** There is no HDR buffer here: the flat view paints by hand and needs no glare. */
@@ -529,6 +542,9 @@ export class Flat2D implements View {
   }
 
   dispose(): void {
-    // nothing to release
+    // The only resource is the pending sinking timer; it must not fire after the view is
+    // gone, or the callback holds a canvas nobody draws to.
+    if (this.sunkTimer !== null) clearTimeout(this.sunkTimer);
+    this.sunkTimer = null;
   }
 }

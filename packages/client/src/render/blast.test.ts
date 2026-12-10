@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BLAST_MS, blastFrame } from './blast';
+import { BLAST_MS, SINK_DELAY_MS, blastFrame } from './blast';
 
 /**
  * The explosion is arithmetic, so its promises are testable: it is visible at the
@@ -13,6 +13,15 @@ describe('the explosion timeline', () => {
     expect(frame.fireballOpacity).toBeCloseTo(0.95, 5);
     expect(frame.ringOpacity).toBeCloseTo(0.95, 5);
     expect(frame.done).toBe(false);
+  });
+
+  it('is still burning when the ground falls away', () => {
+    // The sinking waits SINK_DELAY_MS so the hole appears inside the fireball, not before
+    // it. If the wait ever overtook the fade, the board would blink to sea after the smoke
+    // had cleared — the one ordering this animation exists to avoid.
+    expect(SINK_DELAY_MS).toBeLessThan(BLAST_MS * 0.5);
+    expect(blastFrame(SINK_DELAY_MS).fireballOpacity).toBeGreaterThan(0.4);
+    expect(blastFrame(SINK_DELAY_MS).done).toBe(false);
   });
 
   it('holds before it fades, so a phone sees it', () => {

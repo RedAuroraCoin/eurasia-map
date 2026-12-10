@@ -768,6 +768,7 @@ export function chessReduce(
 
       events.push({
         t: 'sunk',
+        cell: cmd.cell,
         cells: gone,
         side: state.turn,
         pieces: drowned.size,

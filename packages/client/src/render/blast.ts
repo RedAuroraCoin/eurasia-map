@@ -12,6 +12,16 @@
 /** How long the explosion lives, in milliseconds. */
 export const BLAST_MS = 1700;
 
+/**
+ * How long the board keeps the ground under an eruption before it falls into the sea.
+ *
+ * The explosion holds at full strength for the first 12% of its life, so half a second is
+ * enough for the fireball to be up and the plate to disappear inside it. Both views wait the
+ * same beat: without it the hole appears first and the explosion plays over a hole, which
+ * reads as two separate events.
+ */
+export const SINK_DELAY_MS = 500;
+
 export interface BlastFrame {
   /** 0 at the start, 1 at the end. */
   readonly t: number;
