@@ -330,8 +330,9 @@ export function unitColour(role: UnitRole, side: 0 | 1): string {
   if (role === 'rocket') return ROCKET_COLOUR;
   // Timber, the same for both sides: the tint from a real model does the owning.
   if (role === 'dock') return '#a58758';
-  // Pale stone: a campus is a building, and its model carries the rest of the detail.
-  if (role === 'university') return '#cfc9b8';
+  // Pale stone for one side, charcoal for the other: the flat view has to say whose
+  // campus it is without a tint, the same way the 3D one does.
+  if (role === 'university') return side === 0 ? '#e6e0d0' : '#3b3f46';
   // A ship falls through to the side colour: its hulls are white and black, the same two
   // colours the pieces use, so the flat view agrees with the 3D one about whose fleet is
   // whose.

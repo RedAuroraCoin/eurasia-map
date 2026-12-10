@@ -1,5 +1,6 @@
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { PIECE_SCALE, unitGeometry, type UnitRole } from './pieces';
+import { PIECE_SCALE, unitColour, unitGeometry, type UnitRole } from './pieces';
 
 /**
  * The pieces are sculpted in code, so their size is a number nobody sees until
@@ -47,6 +48,20 @@ describe('chess piece geometry', () => {
       expect(width).toBeLessThan(0.9);
       expect(depth).toBeLessThan(0.9);
     }
+  });
+
+  it('paints one campus pale and the other charcoal', () => {
+    // The university is the one building whose colour *is* the side: a 25% lean on a white
+    // model does not read as the black side, so its two colours are set outright.
+    const luminance = (hex: string): number => {
+      const colour = new THREE.Color(hex);
+      return 0.2126 * colour.r + 0.7152 * colour.g + 0.0722 * colour.b;
+    };
+    const pale = luminance(unitColour('university', 0));
+    const dark = luminance(unitColour('university', 1));
+    expect(pale).toBeGreaterThan(0.5);
+    expect(dark).toBeLessThan(0.1);
+    expect(pale / dark).toBeGreaterThan(5);
   });
 
   it('scales once, not on every call', () => {

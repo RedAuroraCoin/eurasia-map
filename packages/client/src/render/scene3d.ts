@@ -120,6 +120,27 @@ const FOV = 36;
  * it actually occupies.
  */
 const GARRISON_OFFSET = 0.22;
+/**
+ * The campus in its two side colours.
+ *
+ * A 25% lean cannot turn a white building into the black side, so the university is not
+ * tinted at all: side 0 keeps the file's own ivory, side 1 multiplies it down to charcoal.
+ * Multiplying keeps the shading and the window rhythm of the model — a flat dark colour
+ * would have made it a silhouette.
+ */
+const UNIVERSITY_COLOURS = [
+  [1, 1, 1],
+  // Linear, so 0.18 is a dark slate once the lamp in the scene has had its say; the
+  // model's own shading and window rhythm still read at this level. Lower and the campus
+  // becomes a black rectangle on a dark coast, which is worse than a grey one.
+  [0.18, 0.19, 0.22],
+] as const;
+
+const campusColour = (side: 0 | 1): THREE.Color => {
+  const [r, g, b] = UNIVERSITY_COLOURS[side];
+  return new THREE.Color(r, g, b);
+};
+
 /** A volcano on the board: which cell, and how far along its warning it is. */
 export interface VolcanoCell {
   readonly cell: number;
@@ -1212,9 +1233,11 @@ export class Scene3D implements View {
         color:
           first.role === 'ship'
             ? new THREE.Color(1, 1, 1)
-            : tint
-              ? new THREE.Color(tint[0] / 255, tint[1] / 255, tint[2] / 255)
-              : new THREE.Color(unitColour(first.role, first.side)),
+            : first.role === 'university'
+              ? campusColour(first.side)
+              : tint
+                ? new THREE.Color(tint[0] / 255, tint[1] / 255, tint[2] / 255)
+                : new THREE.Color(unitColour(first.role, first.side)),
         vertexColors: painted,
       });
       const mesh = new THREE.InstancedMesh(
